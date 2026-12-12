@@ -1,0 +1,4 @@
+-r requirements.txt
+# Само за EMBEDDING_PROVIDER=local (multilingual-e5-large / bge-m3). Голем download (~2 GB) и повеќе RAM.
+langchain-huggingface>=0.0.3
+sentence-transformers>=3.0

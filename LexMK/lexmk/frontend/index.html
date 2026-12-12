@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="mk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LexMK — Семантичко правно пребарување</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
+        colors: { forest: "#2C3E35", lime: "#A3D977", sage: "#8BC34A", paper: "#EAEDE7", ink: "#1E2421" },
+      },
+    },
+  };
+</script>
+<style>
+  body { background: #EAEDE7; color: #1E2421; }
+  mark { background: #d7f0b4; color: #1E2421; padding: 0 2px; border-radius: 3px; }
+  .cite { display: inline-block; background: #2C3E35; color: #A3D977; font-size: 12px; font-weight: 600;
+          padding: 1px 8px; border-radius: 999px; margin: 0 2px; white-space: normal; }
+  .spin { width: 18px; height: 18px; border: 3px solid #cfd8c6; border-top-color: #2C3E35; border-radius: 50%; animation: s .8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(180deg); }
+  .tab-active { background: #A3D977; color: #1E2421; }
+</style>
+</head>
+<body class="font-sans min-h-screen">
+
+<!-- ================= HEADER ================= -->
+<header class="bg-forest text-white">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
+    <div class="flex items-center gap-3">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#A3D977" />
+        <path d="M18 7v22M9 12h18M9 12l-3.5 8a4.5 4.5 0 0 0 7 0L9 12zM27 12l-3.5 8a4.5 4.5 0 0 0 7 0L27 12zM13 29h10" stroke="#2C3E35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="text-2xl font-extrabold tracking-tight">Lex<span class="text-lime">MK</span></span>
+      <span class="ml-1 text-[11px] font-bold tracking-widest bg-lime text-ink px-2.5 py-1 rounded-full">ВЕЗИЛКА</span>
+    </div>
+
+    <nav class="flex items-center gap-1 bg-white/10 rounded-full p-1" role="tablist">
+      <button id="tab-rag" class="tab px-4 py-1.5 rounded-full text-sm font-semibold tab-active" data-tab="rag">Пребарување (RAG)</button>
+      <button id="tab-cmp" class="tab px-4 py-1.5 rounded-full text-sm font-semibold" data-tab="cmp">Споредба: Keyword vs. LexMK</button>
+    </nav>
+
+    <button id="open-admin" class="text-sm font-semibold border border-white/30 hover:bg-white/10 rounded-full px-4 py-1.5">
+      Админ / Додади документи
+    </button>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 pb-16">
+
+  <!-- ================= TAB: RAG ================= -->
+  <section id="view-rag">
+    <div class="text-center pt-10 pb-6">
+      <h1 class="text-3xl md:text-4xl font-extrabold text-forest">Поставете го прашањето со свои зборови</h1>
+      <p class="mt-2 text-ink/70">Семантичко пребарување низ закони и интерни правилници, со одговор и точна цитирана одредба.</p>
+    </div>
+
+    <form id="search-form" class="max-w-3xl mx-auto flex gap-2 bg-white rounded-2xl shadow-sm p-2 border border-black/5">
+      <input id="q" type="text" autocomplete="off" maxlength="500"
+             placeholder="Пр. Што ми треба за да го препишам имотот на син ми?"
+             class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent" />
+      <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl">Пребарај</button>
+    </form>
+
+    <div class="max-w-3xl mx-auto mt-4 flex flex-wrap justify-center gap-2" id="chips"></div>
+
+    <div id="status-bar" class="max-w-3xl mx-auto mt-3 text-center text-xs text-ink/50"></div>
+
+    <div id="results" class="mt-8 hidden grid gap-5 lg:grid-cols-5">
+      <!-- AI answer -->
+      <article class="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-black/5 p-6 h-fit">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-2.5 h-2.5 rounded-full bg-sage"></span>
+          <h2 class="font-bold text-forest">AI Одговор</h2>
+        </div>
+        <div id="answer" class="leading-relaxed space-y-3"></div>
+        <p class="mt-5 pt-3 border-t text-xs text-ink/50">Одговорот е генериран исклучиво од пронајдените извадоци и не претставува правен совет. Проверете го изворот пред да постапите.</p>
+      </article>
+
+      <!-- Sources -->
+      <aside class="lg:col-span-2">
+        <h2 class="font-bold text-forest mb-3">Топ 4 релевантни извори</h2>
+        <div id="sources" class="space-y-3"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= TAB: COMPARE ================= -->
+  <section id="view-cmp" class="hidden">
+    <div class="text-center pt-10 pb-6">
+      <h1 class="text-3xl md:text-4xl font-extrabold text-forest">Keyword vs. Семантичко пребарување</h1>
+      <p class="mt-2 text-ink/70">Истото прашање, два пристапа: класичен пребарувач (сите зборови дословно) наспроти LexMK.</p>
+    </div>
+
+    <form id="cmp-form" class="max-w-3xl mx-auto flex gap-2 bg-white rounded-2xl shadow-sm p-2 border border-black/5">
+      <input id="cq" type="text" autocomplete="off" maxlength="500"
+             class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent"
+             placeholder="Внесете прашање со секојдневни зборови…" />
+      <button type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl">Спореди</button>
+    </form>
+    <div class="max-w-3xl mx-auto mt-4 flex flex-wrap justify-center gap-2" id="cmp-chips"></div>
+
+    <div id="cmp-results" class="mt-8 hidden grid gap-5 md:grid-cols-2">
+      <div class="bg-white rounded-2xl border border-red-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-bold text-red-800">Класично пребарување по клучни зборови</h3>
+          <span id="kw-count" class="text-xs font-bold bg-red-100 text-red-800 px-2.5 py-1 rounded-full"></span>
+        </div>
+        <p class="text-xs text-ink/60 mb-3">Бара документи што ги содржат СИТЕ зборови од прашањето дословно.</p>
+        <div id="kw-tokens" class="flex flex-wrap gap-1.5 mb-4"></div>
+        <div id="kw-body"></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-lime shadow-sm p-5">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-bold text-forest">LexMK — семантичко пребарување</h3>
+          <span id="sem-count" class="text-xs font-bold bg-lime/40 text-forest px-2.5 py-1 rounded-full"></span>
+        </div>
+        <p class="text-xs text-ink/60 mb-3">Го разбира значењето на прашањето и ги наоѓа релевантните членови.</p>
+        <div id="sem-body" class="space-y-3"></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="loader" class="hidden flex justify-center items-center gap-3 mt-10 text-ink/60">
+    <div class="spin"></div><span id="loader-text">Пребарувам…</span>
+  </div>
+  <div id="error" class="hidden max-w-3xl mx-auto mt-6 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm"></div>
+</main>
+
+<footer class="text-center text-xs text-ink/50 pb-8">LexMK · MVP · Демо податоците се поедноставени извадоци, не официјален текст од Службен весник.</footer>
+
+<!-- ================= ADMIN DRAWER ================= -->
+<div id="drawer-bg" class="hidden fixed inset-0 bg-black/40 z-40"></div>
+<aside id="drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl translate-x-full transition-transform duration-200 flex flex-col">
+  <div class="bg-forest text-white px-5 py-4 flex items-center justify-between">
+    <h2 class="font-bold">Админ / Додади документи</h2>
+    <button id="close-admin" class="text-2xl leading-none px-2" aria-label="Затвори">×</button>
+  </div>
+  <div class="p-5 overflow-y-auto flex-1 space-y-6">
+    <div id="admin-health" class="text-xs bg-paper rounded-lg p-3 text-ink/70"></div>
+
+    <div>
+      <label class="block text-sm font-semibold mb-1" for="admin-token">Админ токен</label>
+      <input id="admin-token" type="password" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Остави празно ако не е зададен ADMIN_TOKEN" />
+    </div>
+
+    <div>
+      <h3 class="text-sm font-semibold mb-2">Прикачи документ (.pdf или .txt)</h3>
+      <label id="dropzone" class="block border-2 border-dashed border-forest/30 hover:border-sage rounded-xl p-6 text-center cursor-pointer text-sm text-ink/70">
+        <input id="file-input" type="file" accept=".pdf,.txt" multiple class="hidden" />
+        <span id="file-label">Кликнете или повлечете датотеки овде</span>
+      </label>
+      <input id="doc-title" type="text" class="w-full border rounded-lg px-3 py-2 text-sm mt-3"
+             placeholder="Наслов на документот (опционално, пр. Закон за ...)" />
+      <button id="upload-btn" class="mt-3 w-full bg-forest text-white font-semibold rounded-lg py-2.5 disabled:opacity-50">Прикачи и индексирај</button>
+      <div id="upload-status" class="mt-3 text-sm space-y-1"></div>
+      <p class="text-xs text-ink/50 mt-2">Документот автоматски се дели по „Член N“, се генерираат embeddings и се зачувуваат во векторската база.</p>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-semibold">Индексирани документи</h3>
+        <button id="seed-btn" class="text-xs font-semibold text-forest border border-forest/30 rounded-full px-3 py-1 hover:bg-paper">Вчитај демо податоци</button>
+      </div>
+      <ul id="doc-list" class="space-y-2 text-sm"></ul>
+    </div>
+  </div>
+</aside>
+
+<script>
+const EXAMPLES = [
+  "Што ми треба за да го препишам имотот на син ми?",
+  "Колку дена годишен одмор ми следуваат по закон?",
+  "Кои се условите за раскинување на договор за закуп?",
+];
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  const token = sessionStorage.getItem("lexmk_admin") || "";
+  if (token) headers["X-Admin-Token"] = token;
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) {
+    let msg = (data && data.detail) || "Настана грешка (" + res.status + ").";
+    if (Array.isArray(msg)) msg = "Внесете најмалку 3 карактери.";
+    throw new Error(msg);
+  }
+  return data;
+}
+const jsonPost = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// ---------- UI helpers ----------
+function showError(msg) { const e = $("error"); e.textContent = msg; e.classList.toggle("hidden", !msg); }
+function setLoading(on, text) { $("loader").classList.toggle("hidden", !on); if (text) $("loader-text").textContent = text; }
+
+function highlight(text, query) {
+  const safe = esc(text);
+  const stems = [...new Set((query.toLowerCase().match(/[\p{L}]{4,}/gu) || []).map((w) => w.slice(0, Math.max(4, w.length - 2))))];
+  if (!stems.length) return safe;
+  const re = new RegExp("(" + stems.join("|") + ")[\\p{L}]*", "giu");
+  return safe.replace(re, (m) => "<mark>" + m + "</mark>");
+}
+
+function renderRich(text) {
+  // безбедно: прво escape, потоа **bold** и [цитати]
+  const inline = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+?)\]/g, (m, inner) => '<span class="cite">' + inner + "</span>");
+  const lines = text.split("\n");
+  let html = "", list = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const li = line.match(/^(?:[-•*]|\d+[.)])\s+(.*)$/);
+    if (li) {
+      if (!list) { html += '<ul class="list-disc pl-5 space-y-1.5">'; list = true; }
+      html += "<li>" + inline(li[1]) + "</li>";
+    } else {
+      if (list) { html += "</ul>"; list = false; }
+      if (line) html += "<p>" + inline(line) + "</p>";
+    }
+  }
+  if (list) html += "</ul>";
+  return html;
+}
+
+function locLabel(s) {
+  return [s.article, s.paragraph].filter(Boolean).join(", ") + (s.page ? " · стр. " + s.page : "");
+}
+
+function sourceCard(s, query, open) {
+  return `
+  <details class="bg-white rounded-xl border border-black/5 shadow-sm" ${open ? "open" : ""}>
+    <summary class="p-4 flex items-start gap-3">
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-bold text-forest leading-snug">${esc(s.title)}</div>
+        <div class="text-xs text-ink/60 mt-0.5">${esc(locLabel(s))}</div>
+      </div>
+      <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1">${s.score}%</span>
+      <svg class="chev shrink-0 mt-1 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+    </summary>
+    <div class="px-4 pb-4">
+      <div class="h-1.5 bg-paper rounded-full overflow-hidden mb-3"><div class="h-full bg-sage" style="width:${Math.min(100, s.score)}%"></div></div>
+      <p class="text-sm leading-relaxed whitespace-pre-line">${highlight(s.text, query)}</p>
+    </div>
+  </details>`;
+}
+
+// ---------- Tabs ----------
+function switchTab(name) {
+  $("view-rag").classList.toggle("hidden", name !== "rag");
+  $("view-cmp").classList.toggle("hidden", name !== "cmp");
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === name));
+  showError("");
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+// ---------- Chips ----------
+function makeChips(container, onPick) {
+  container.innerHTML = "";
+  EXAMPLES.forEach((t) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = t;
+    b.className = "text-sm bg-white hover:bg-lime/40 border border-black/10 rounded-full px-4 py-1.5 transition-colors";
+    b.addEventListener("click", () => onPick(t));
+    container.appendChild(b);
+  });
+}
+
+// ---------- RAG search ----------
+async function runSearch(q) {
+  q = q.trim();
+  if (q.length < 3) { showError("Внесете најмалку 3 карактери."); return; }
+  $("q").value = q;
+  showError("");
+  $("results").classList.add("hidden");
+  setLoading(true, "Пребарувам низ документите и подготвувам одговор…");
+  $("search-btn").disabled = true;
+  try {
+    const data = await jsonPost("/api/search", { query: q });
+    const ans = $("answer");
+    if (data.not_found) {
+      ans.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 font-medium">' + esc(data.answer) + "</div>";
+    } else if (data.error) {
+      ans.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4">' + esc(data.answer) + "</div>";
+    } else {
+      ans.innerHTML = renderRich(data.answer);
+    }
+    $("sources").innerHTML = data.sources.length
+      ? data.sources.map((s, i) => sourceCard(s, q, i === 0)).join("")
+      : '<p class="text-sm text-ink/60">Нема индексирани документи. Додадете документи преку Админ панелот.</p>';
+    $("results").classList.remove("hidden");
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    setLoading(false);
+    $("search-btn").disabled = false;
+  }
+}
+$("search-form").addEventListener("submit", (e) => { e.preventDefault(); runSearch($("q").value); });
+
+// ---------- Compare ----------
+async function runCompare(q) {
+  q = q.trim();
+  if (q.length < 3) { showError("Внесете најмалку 3 карактери."); return; }
+  $("cq").value = q;
+  showError("");
+  $("cmp-results").classList.add("hidden");
+  setLoading(true, "Споредувам…");
+  try {
+    const d = await jsonPost("/api/compare", { query: q });
+    const kw = d.keyword;
+    $("kw-count").textContent = kw.count + " резултати";
+    const missing = new Set(kw.missing_tokens);
+    $("kw-tokens").innerHTML = kw.tokens.map((t) =>
+      '<span class="text-xs rounded-full px-2 py-0.5 ' + (missing.has(t) ? "bg-red-100 text-red-800 line-through" : "bg-paper text-ink/70") + '">' + esc(t) + "</span>"
+    ).join("");
+    if (kw.count === 0) {
+      $("kw-body").innerHTML =
+        '<div class="text-center py-6"><div class="text-5xl font-extrabold text-red-700">0 резултати</div>' +
+        '<p class="text-sm text-ink/70 mt-3">Ниту еден документ не ги содржи сите зборови дословно.' +
+        (kw.missing_tokens.length ? " Зборови што воопшто не постојат во базата: <strong>" + esc(kw.missing_tokens.join(", ")) + "</strong>." : "") +
+        "</p></div>";
+    } else {
+      $("kw-body").innerHTML = kw.results.map((r) =>
+        '<div class="border rounded-xl p-3 mb-2"><div class="text-sm font-bold">' + esc(r.title) + '</div><div class="text-xs text-ink/60">' + esc(r.article) +
+        '</div><p class="text-sm mt-1 whitespace-pre-line">' + highlight(r.text, q) + "</p></div>"
+      ).join("");
+    }
+    $("sem-count").textContent = d.semantic.length + " резултати";
+    $("sem-body").innerHTML = d.semantic.map((s, i) => sourceCard(s, q, i === 0)).join("") ||
+      '<p class="text-sm text-ink/60">Нема индексирани документи.</p>';
+    $("cmp-results").classList.remove("hidden");
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+$("cmp-form").addEventListener("submit", (e) => { e.preventDefault(); runCompare($("cq").value); });
+
+makeChips($("chips"), (t) => runSearch(t));
+makeChips($("cmp-chips"), (t) => runCompare(t));
+
+// ---------- Admin drawer ----------
+function openAdmin() {
+  $("drawer-bg").classList.remove("hidden");
+  $("drawer").classList.remove("translate-x-full");
+  $("admin-token").value = sessionStorage.getItem("lexmk_admin") || "";
+  refreshAdmin();
+}
+function closeAdmin() {
+  $("drawer-bg").classList.add("hidden");
+  $("drawer").classList.add("translate-x-full");
+}
+$("open-admin").addEventListener("click", openAdmin);
+$("close-admin").addEventListener("click", closeAdmin);
+$("drawer-bg").addEventListener("click", closeAdmin);
+$("admin-token").addEventListener("input", (e) => sessionStorage.setItem("lexmk_admin", e.target.value));
+
+async function refreshAdmin() {
+  try {
+    const h = await api("/api/health");
+    $("admin-health").innerHTML =
+      "Делови во базата: <strong>" + h.chunks + "</strong> · Embeddings: " + esc(h.embedding) +
+      " · LLM: " + (h.llm_configured ? esc(h.llm_model) : '<span class="text-red-700 font-semibold">не е конфигуриран</span>') +
+      (h.admin_protected ? " · админ токен: потребен" : "");
+    const d = await api("/api/documents");
+    $("doc-list").innerHTML = d.documents.length
+      ? d.documents.map((x) =>
+          '<li class="flex items-center justify-between gap-2 bg-paper rounded-lg px-3 py-2"><div class="min-w-0"><div class="font-semibold truncate">' +
+          esc(x.title) + '</div><div class="text-xs text-ink/60">' + x.chunks + ' делови · ' + esc(x.source) + '</div></div>' +
+          '<button data-id="' + esc(x.doc_id) + '" class="del text-xs text-red-700 font-semibold hover:underline">Избриши</button></li>'
+        ).join("")
+      : '<li class="text-ink/60">Нема документи.</li>';
+    document.querySelectorAll(".del").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm("Да се избрише документот од базата?")) return;
+      try { await api("/api/documents/" + b.dataset.id, { method: "DELETE" }); refreshAdmin(); }
+      catch (e) { alert(e.message); }
+    }));
+  } catch (e) { $("admin-health").textContent = e.message; }
+}
+
+const fileInput = $("file-input");
+fileInput.addEventListener("change", () => {
+  $("file-label").textContent = fileInput.files.length
+    ? [...fileInput.files].map((f) => f.name).join(", ")
+    : "Кликнете или повлечете датотеки овде";
+});
+const dz = $("dropzone");
+["dragover", "dragenter"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("border-sage"); }));
+["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("border-sage"); }));
+dz.addEventListener("drop", (e) => { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event("change")); });
+
+$("upload-btn").addEventListener("click", async () => {
+  if (!fileInput.files.length) { $("upload-status").innerHTML = '<span class="text-red-700">Изберете најмалку една датотека.</span>'; return; }
+  const fd = new FormData();
+  [...fileInput.files].forEach((f) => fd.append("files", f));
+  if ($("doc-title").value.trim()) fd.append("title", $("doc-title").value.trim());
+  $("upload-btn").disabled = true;
+  $("upload-status").innerHTML = '<div class="flex items-center gap-2"><div class="spin"></div>Индексирам (chunking + embeddings)…</div>';
+  try {
+    const d = await api("/api/upload", { method: "POST", body: fd });
+    $("upload-status").innerHTML = d.results.map((r) => r.ok
+      ? '<div class="text-green-800">✓ ' + esc(r.title) + " — " + r.chunks + " делови</div>"
+      : '<div class="text-red-700">✗ ' + esc(r.file) + ": " + esc(r.error) + "</div>").join("");
+    fileInput.value = ""; $("doc-title").value = ""; $("file-label").textContent = "Кликнете или повлечете датотеки овде";
+    refreshAdmin();
+  } catch (e) {
+    $("upload-status").innerHTML = '<span class="text-red-700">' + esc(e.message) + "</span>";
+  } finally { $("upload-btn").disabled = false; }
+});
+
+$("seed-btn").addEventListener("click", async () => {
+  $("seed-btn").disabled = true;
+  try { await api("/api/seed", { method: "POST" }); await refreshAdmin(); }
+  catch (e) { alert(e.message); }
+  finally { $("seed-btn").disabled = false; }
+});
+
+// ---------- Init ----------
+(async function init() {
+  try {
+    const h = await api("/api/health");
+    $("status-bar").textContent = h.chunks + " индексирани делови од закони и правилници" + (h.llm_configured ? "" : " · ⚠ LLM не е конфигуриран");
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
