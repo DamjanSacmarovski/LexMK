@@ -2,7 +2,7 @@
 
 LexMK одговара на прашања на секојдневен јазик со точни цитати (Закон, **Член**, **Став**, страница), користејќи само пронајдени извадоци од индексирани закони и интерни правилници.
 
-**Стек:** FastAPI · ChromaDB · LangChain text splitters · OpenAI-компатибилен API (тековно LiteLLM прокси: `qwen4-1` за одговори, `qwen3-embedding-0.6b` за embeddings) · Tailwind фронтенд од истиот сервер (еден процес, без build).
+**Стек:** FastAPI · векторска база на numpy (`app/store.py`, точно косинусно пребарување; ChromaDB беше преголем за RepoRun build) · LangChain text splitters · OpenAI-компатибилен API (тековно LiteLLM прокси: `qwen4-1` за одговори, `qwen3-embedding-0.6b` за embeddings) · Tailwind фронтенд од истиот сервер (еден процес, без build).
 
 ## Како работи
 
