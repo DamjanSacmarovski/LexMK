@@ -1,0 +1,25 @@
+services:
+  web:
+    build: .
+    cpus: 1.5
+    mem_limit: 1536m
+    restart: unless-stopped
+    environment:
+      PORT: "8000"
+      # Тајни/поставки доаѓаат од RepoRun env values (не од .env во Git)
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://litellm.vezilka.ai/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen4-1}
+      EMBEDDING_PROVIDER: openai
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3-embedding-0.6b}
+      LLM_THINKING: "false"
+      REWRITE_QUERY: "true"
+      RERANK_POOL: "12"
+      TOP_K: "4"
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      AUTO_SEED: "true"
+      WARM_EXAMPLES: "true"
+      # Постојана векторска база (преживува рестарт/redeploy)
+      CHROMA_DIR: /app/.stack-data/chroma
+    volumes:
+      - ./.stack-data:/app/.stack-data

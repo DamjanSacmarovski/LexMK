@@ -1,0 +1,11 @@
+.venv/
+.env
+data/
+__pycache__/
+*.pyc
+sources/archive/
+frontend/data/
+eval/
+.agents/
+.stack-data/
+.git/

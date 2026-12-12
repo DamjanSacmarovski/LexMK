@@ -1,0 +1,300 @@
+"""RAG пајплајн: правна преформулација на прашањето -> семантичко пребарување (Top-K) -> одговор само од контекстот."""
+import re
+import threading
+import time
+from functools import lru_cache
+from typing import Dict, Iterator, List, Optional
+
+from .config import settings
+from .embeddings import get_embeddings
+from .store import get_collection
+
+NOT_FOUND = "Во достапните документи не е пронајдена точна информација за ова прашање."
+
+SYSTEM_PROMPT = f"""Ти си LexMK — правен асистент за закони, прописи и интерни правилници на Северна Македонија.
+
+СТРОГИ ПРАВИЛА:
+1. Одговарај ИСКЛУЧИВО на македонски јазик.
+2. Користи САМО информации од дадениот КОНТЕКСТ (нумерирани извадоци). Никогаш не користи надворешно знаење и не измислувај правни правила, членови, рокови или износи.
+3. По секоја тврдња стави цитат во квадратни загради со КРАТКИОТ назив на документот од контекстот: [ЗКН, Член 142] или со став: [ЗОО, Член 556, Став 1]. Броевите на членови и ставови користи ги точно како во контекстот.
+4. Не претпоставувај околности што граѓанинот не ги кажал (пр. не претворај подарок во купопродажба). Ако контекстот покрива само дел од прашањето, одговори на тој дел и во последната реченица кажи што не е опфатено во достапните документи.
+5. Ако контекстот воопшто не е релевантен за прашањето, одговори ТОЧНО со една реченица: "{NOT_FOUND}" — без ништо повеќе.
+6. Форма: 1–2 реченици директен одговор, потоа најмногу 5 кратки чекори/услови (секој започнува со "- "). Вкупно до 170 зборови. Без наслови (#), без табели.
+7. Пишувај јасно, на разбирлив јазик за граѓани, секогаш учтиво со „Вие“ (пр. „Треба да склучите…“). Не давај лични мислења и не измислувај цитати."""
+
+REWRITE_PROMPT = """Ти си експерт за македонското право (катастар, сопственост, недвижности).
+Граѓанинот прашува на секојдневен јазик. Преформулирај го прашањето со ПРАВНИ ТЕРМИНИ што би се појавиле во текстот на законот (пр. „пренос на право на сопственост“, „пријава за запишување“, „имотен лист“, „овластен геодет“, „укнижување“, „предбележување“, „катастарска култура“).
+Користи стандардна МАКЕДОНСКА правна терминологија како во законите (дар, дарувач, даропримач, запишување, сосопственост, нотарски акт) — не српски/хрватски зборови.
+НЕ додавај околности што граѓанинот не ги кажал (брак, наследство, спор...). Пиши кратко.
+Врати САМО една реченица со правна преформулација, па нов ред со 5-8 клучни правни поими одделени со запирка. Без наслови, без објаснувања."""
+
+
+# ---------------------------------------------------------------- LLM клиент
+# Проксито дозволува само едно барање истовремено по клуч и модел -> сериски + retry на 429.
+_LLM_LOCK = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _client():
+    from openai import OpenAI
+
+    return OpenAI(api_key=settings.openai_api_key, base_url=settings.openai_base_url or None, timeout=90)
+
+
+def chat(messages: List[Dict], max_tokens: int = 1200) -> str:
+    from openai import RateLimitError
+
+    kwargs: Dict = {}
+    if settings.openai_base_url and not settings.llm_thinking:
+        # Qwen (vLLM): исклучи „размислување“ -> ~5x побрз одговор
+        kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+    last_exc: Optional[Exception] = None
+    for attempt in range(6):
+        with _LLM_LOCK:
+            try:
+                resp = _client().chat.completions.create(
+                    model=settings.llm_model, temperature=0, max_tokens=max_tokens, messages=messages, **kwargs
+                )
+                return (resp.choices[0].message.content or "").strip()
+            except RateLimitError as exc:  # друг процес го користи истиот клуч
+                last_exc = exc
+        time.sleep(1.0 + attempt)
+    raise last_exc  # type: ignore[misc]
+
+
+def chat_stream(messages: List[Dict], max_tokens: int = 1500) -> Iterator[str]:
+    """Како chat(), но враќа делови од текстот веднаш штом пристигнат."""
+    from openai import RateLimitError
+
+    kwargs: Dict = {}
+    if settings.openai_base_url and not settings.llm_thinking:
+        kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+    for attempt in range(6):
+        with _LLM_LOCK:
+            try:
+                stream = _client().chat.completions.create(
+                    model=settings.llm_model, temperature=0, max_tokens=max_tokens,
+                    messages=messages, stream=True, **kwargs,
+                )
+            except RateLimitError:
+                stream = None
+            if stream is not None:
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        yield chunk.choices[0].delta.content
+                return
+        time.sleep(1.0 + attempt)
+    raise RuntimeError("LLM е зафатен (429). Обидете се повторно.")
+
+
+@lru_cache(maxsize=256)
+def expand_query(query: str) -> str:
+    """Правна преформулација (за пребарување). При грешка враќа празно -> пребарува со оригиналот."""
+    if not (settings.rewrite_query and settings.openai_api_key):
+        return ""
+    try:
+        return chat(
+            [{"role": "system", "content": REWRITE_PROMPT}, {"role": "user", "content": query}], max_tokens=300
+        )
+    except Exception as exc:
+        print(f"[LexMK] Преформулацијата не успеа: {exc}")
+        return ""
+
+
+# ---------------------------------------------------------------- пребарување
+def _display_text(doc: str) -> str:
+    """Го отстранува воведниот ред „<Назив> — <Член> — <Наслов>“ од зачуваниот текст."""
+    parts = doc.split("\n", 1)
+    return parts[1].strip() if len(parts) == 2 else doc.strip()
+
+
+def _doc_ids() -> List[str]:
+    metas = get_collection().get(include=["metadatas"])["metadatas"] or []
+    return sorted({m["doc_id"] for m in metas})
+
+
+def retrieve(query: str, k: Optional[int] = None, rewrite: str = "", per_doc: int = 0) -> List[Dict]:
+    """Top-k по косинусна сличност. per_doc>0: дополнително најдобрите per_doc од СЕКОЈ документ,
+    за еден голем закон да не ги истисне другите од базенот за rerank."""
+    k = k or settings.top_k
+    col = get_collection()
+    if col.count() == 0:
+        return []
+    emb = get_embeddings().embed_query(f"{query}\n{rewrite}" if rewrite else query)
+    out = _query(col, emb, min(k, col.count()))
+    if per_doc:
+        seen = {r["id"] for r in out}
+        for doc_id in _doc_ids():
+            out += [r for r in _query(col, emb, per_doc, {"doc_id": doc_id}) if r["id"] not in seen]
+        out.sort(key=lambda r: -r["score"])
+    return out
+
+
+def _query(col, emb: List[float], n: int, where: Optional[Dict] = None) -> List[Dict]:
+    res = col.query(
+        query_embeddings=[emb],
+        n_results=n,
+        where=where,
+        include=["documents", "metadatas", "distances"],
+    )
+    out: List[Dict] = []
+    for cid, doc, meta, dist in zip(res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]):
+        score = max(0.0, min(1.0, 1.0 - float(dist)))  # cosine similarity
+        out.append(
+            {
+                "id": cid,
+                "doc_id": meta["doc_id"],
+                "title": meta["doc_title"],
+                "short": meta.get("doc_short", "") or meta["doc_title"],
+                "file": meta.get("file", ""),
+                "article": meta.get("article", ""),
+                "article_title": meta.get("article_title", ""),
+                "chapter": meta.get("chapter", ""),
+                "paragraph": meta.get("paragraph", ""),
+                "page": meta.get("page", 0),
+                "source": meta.get("source", ""),
+                "score": round(score * 100, 1),
+                "text": _display_text(doc),
+            }
+        )
+    return out
+
+
+RERANK_PROMPT = """Ти си правен експерт. Дадено е прашање од граѓанин и нумерирани извадоци од закони.
+Избери ги до 4 извадоци што НАЈДИРЕКТНО одговараат на прашањето, подредени од најрелевантен.
+Врати САМО броеви одделени со запирка (пр. 3,7,1). Без објаснување."""
+
+
+def rerank(query: str, cands: List[Dict], k: int) -> List[Dict]:
+    """LLM ги избира k најрелевантни од поширок базен (hit@4 на eval: 70% -> 95%). При грешка: редослед по сличност."""
+    if len(cands) <= k or not settings.openai_api_key:
+        return cands[:k]
+    listing = "\n\n".join(
+        f"[{i}] {c['short']} — {c['article']} — {c['article_title']}\n{c['text'][:400]}"
+        for i, c in enumerate(cands, start=1)
+    )
+    try:
+        out = chat(
+            [
+                {"role": "system", "content": RERANK_PROMPT},
+                {"role": "user", "content": f"ПРАШАЊЕ: {query}\n\nИЗВАДОЦИ:\n{listing}"},
+            ],
+            max_tokens=30,
+        )
+    except Exception as exc:
+        print(f"[LexMK] Rerank не успеа: {exc}")
+        return cands[:k]
+    picked = [int(x) - 1 for x in re.findall(r"\d+", out) if 0 < int(x) <= len(cands)]
+    # еден извор по член (членот може да е поделен на повеќе делови)
+    top: List[Dict] = []
+    seen = set()
+    for i in picked + list(range(len(cands))):  # ако LLM избере помалку, дополни по сличност
+        key = (cands[i]["short"], cands[i]["article"])
+        if key not in seen:
+            seen.add(key)
+            top.append(cands[i])
+        if len(top) == k:
+            break
+    return top
+
+
+def search(query: str) -> Dict:
+    """Преформулација -> Top-N по сличност -> LLM rerank -> Top-K. Враќа {rewrite, sources}."""
+    rewrite = expand_query(query)
+    k = settings.top_k
+    pool = retrieve(query, k=max(k, settings.rerank_pool), rewrite=rewrite, per_doc=3 if settings.rerank_pool else 0)
+    return {"rewrite": rewrite, "sources": rerank(query, pool, k)}
+
+
+# ---------------------------------------------------------------- одговор
+def _build_context(sources: List[Dict]) -> str:
+    blocks = []
+    for i, s in enumerate(sources, start=1):
+        loc = s["article"] + (f" ({s['article_title']})" if s.get("article_title") else "")
+        loc += f", {s['paragraph']}" if s["paragraph"] else ""
+        page = f", стр. {s['page']}" if s["page"] else ""
+        blocks.append(f"[{i}] {s['short']} = {s['title']} | {loc}{page}\n{s['text']}")
+    return "\n\n".join(blocks)
+
+
+def _answer_messages(query: str, sources: List[Dict]) -> List[Dict]:
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"КОНТЕКСТ:\n{_build_context(sources)}\n\nПРАШАЊЕ: {query}"},
+    ]
+
+
+def generate_answer(query: str, sources: List[Dict]) -> Dict:
+    if not sources:
+        return {"answer": NOT_FOUND, "not_found": True, "error": False}
+    if not settings.openai_api_key:
+        return {
+            "answer": "LLM не е конфигуриран (недостасува OPENAI_API_KEY во .env). "
+            "Подолу се прикажани најрелевантните извори од пребарувањето.",
+            "not_found": False,
+            "error": True,
+        }
+    try:
+        answer = chat(_answer_messages(query, sources), max_tokens=1500)
+    except Exception as exc:  # мрежна/API грешка
+        return {
+            "answer": f"Грешка при генерирање на одговор: {exc}. Подолу се прикажани релевантните извори.",
+            "not_found": False,
+            "error": True,
+        }
+    return {"answer": answer, "not_found": NOT_FOUND in answer, "error": False}
+
+
+@lru_cache(maxsize=128)
+def _answer_cached(query: str) -> Dict:
+    found = search(query)
+    result = generate_answer(query, found["sources"])
+    result.update(found)
+    result["query"] = query
+    return result
+
+
+def answer_question(query: str) -> Dict:
+    result = dict(_answer_cached(query))
+    if result.get("error"):  # не кеширај грешки
+        _answer_cached.cache_clear()
+    return result
+
+
+# ---------------------------------------------------------------- стриминг (за UI)
+_STREAM_CACHE: Dict[str, Dict] = {}
+
+
+def answer_stream(query: str) -> Iterator[Dict]:
+    """Настани: {type: sources, rewrite, sources} -> {type: delta, text}* -> {type: done, not_found, error}."""
+    if query in _STREAM_CACHE:
+        cached = _STREAM_CACHE[query]
+        yield {"type": "sources", "rewrite": cached["rewrite"], "sources": cached["sources"]}
+        yield {"type": "delta", "text": cached["answer"]}
+        yield {"type": "done", "not_found": cached["not_found"], "error": False, "cached": True}
+        return
+
+    found = search(query)
+    yield {"type": "sources", **found}
+    sources = found["sources"]
+    if not sources or not settings.openai_api_key:
+        res = generate_answer(query, sources)
+        yield {"type": "delta", "text": res["answer"]}
+        yield {"type": "done", "not_found": res["not_found"], "error": res["error"]}
+        return
+
+    parts: List[str] = []
+    try:
+        for piece in chat_stream(_answer_messages(query, sources)):
+            parts.append(piece)
+            yield {"type": "delta", "text": piece}
+    except Exception as exc:
+        yield {"type": "delta", "text": f"\n\nГрешка при генерирање на одговор: {exc}"}
+        yield {"type": "done", "not_found": False, "error": True}
+        return
+    answer = "".join(parts).strip()
+    not_found = NOT_FOUND in answer
+    if len(_STREAM_CACHE) > 200:
+        _STREAM_CACHE.clear()
+    _STREAM_CACHE[query] = {**found, "answer": answer, "not_found": not_found}
+    yield {"type": "done", "not_found": not_found, "error": False}

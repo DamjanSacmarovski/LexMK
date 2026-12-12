@@ -75,7 +75,13 @@
 
     <div id="status-bar" class="max-w-3xl mx-auto mt-3 text-center text-xs text-ink/50"></div>
 
-    <div id="results" class="mt-8 hidden grid gap-5 lg:grid-cols-5">
+    <div id="understood" class="hidden max-w-6xl mx-auto mt-8 bg-white/70 border border-dashed border-sage rounded-2xl px-5 py-4">
+      <div class="text-xs font-bold uppercase tracking-wider text-sage mb-1">Како LexMK го разбра прашањето</div>
+      <p id="understood-text" class="text-sm text-ink/80 leading-relaxed"></p>
+      <div id="understood-terms" class="flex flex-wrap gap-1.5 mt-2"></div>
+    </div>
+
+    <div id="results" class="mt-5 hidden grid gap-5 lg:grid-cols-5">
       <!-- AI answer -->
       <article class="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-black/5 p-6 h-fit">
         <div class="flex items-center gap-2 mb-3">
@@ -136,7 +142,7 @@
   <div id="error" class="hidden max-w-3xl mx-auto mt-6 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm"></div>
 </main>
 
-<footer class="text-center text-xs text-ink/50 pb-8">LexMK · MVP · Демо податоците се поедноставени извадоци, не официјален текст од Службен весник.</footer>
+<footer class="text-center text-xs text-ink/50 pb-8">LexMK · MVP · Индексирани: Закон за катастар на недвижности (со измени 2019 и 2024), Закон за облигационите односи, Закон за сопственост и други стварни права (консолидирани текстови). Не претставува правен совет.</footer>
 
 <!-- ================= ADMIN DRAWER ================= -->
 <div id="drawer-bg" class="hidden fixed inset-0 bg-black/40 z-40"></div>
@@ -179,8 +185,10 @@
 <script>
 const EXAMPLES = [
   "Што ми треба за да го препишам имотот на син ми?",
-  "Колку дена годишен одмор ми следуваат по закон?",
-  "Кои се условите за раскинување на договор за закуп?",
+  "Купив стан, кога станувам вистински сопственик?",
+  "Може ли да го вратам подарокот ако син ми ме навреди?",
+  "Мојот дедо имал земја која никогаш не била запишана, како да ја запишеме?",
+  "Колку чини виза за САД?",
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -219,7 +227,8 @@ function renderRich(text) {
   // безбедно: прво escape, потоа **bold** и [цитати]
   const inline = (s) => esc(s)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+?)\]/g, (m, inner) => '<span class="cite">' + inner + "</span>");
+    .replace(/\[([^\]]+?)\]/g, (m, inner) =>
+      '<button type="button" class="cite hover:ring-2 hover:ring-lime" data-cite="' + inner + '" title="Прикажи го изворот">' + inner + "</button>");
   const lines = text.split("\n");
   let html = "", list = false;
   for (const raw of lines) {
@@ -241,13 +250,23 @@ function locLabel(s) {
   return [s.article, s.paragraph].filter(Boolean).join(", ") + (s.page ? " · стр. " + s.page : "");
 }
 
+const citeKey = (short, article) => (short + "|" + article).replace(/\s+/g, " ").trim().toLowerCase();
+
 function sourceCard(s, query, open) {
+  const pdf = s.file
+    ? `<a href="/api/file?path=${encodeURIComponent(s.file)}${s.page ? "#page=" + s.page : ""}" target="_blank" rel="noopener"
+          class="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline mt-3">
+         Отвори оригинал${s.page ? " (стр. " + s.page + ")" : ""} ↗</a>`
+    : "";
   return `
-  <details class="bg-white rounded-xl border border-black/5 shadow-sm" ${open ? "open" : ""}>
+  <details class="src-card bg-white rounded-xl border border-black/5 shadow-sm transition-shadow" data-key="${esc(citeKey(s.short || s.title, s.article))}" ${open ? "open" : ""}>
     <summary class="p-4 flex items-start gap-3">
       <div class="flex-1 min-w-0">
-        <div class="text-sm font-bold text-forest leading-snug">${esc(s.title)}</div>
-        <div class="text-xs text-ink/60 mt-0.5">${esc(locLabel(s))}</div>
+        <div class="flex items-center gap-2">
+          <span class="shrink-0 text-[11px] font-bold bg-forest text-lime rounded px-1.5 py-0.5">${esc(s.short || "")}</span>
+          <span class="text-sm font-bold text-forest leading-snug">${esc(s.article)}${s.article_title ? " — " + esc(s.article_title) : ""}</span>
+        </div>
+        <div class="text-xs text-ink/60 mt-1">${esc(s.title)}${s.paragraph ? " · " + esc(s.paragraph) : ""}${s.page ? " · стр. " + s.page : ""}</div>
       </div>
       <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1">${s.score}%</span>
       <svg class="chev shrink-0 mt-1 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
@@ -255,8 +274,34 @@ function sourceCard(s, query, open) {
     <div class="px-4 pb-4">
       <div class="h-1.5 bg-paper rounded-full overflow-hidden mb-3"><div class="h-full bg-sage" style="width:${Math.min(100, s.score)}%"></div></div>
       <p class="text-sm leading-relaxed whitespace-pre-line">${highlight(s.text, query)}</p>
+      ${pdf}
     </div>
   </details>`;
+}
+
+// Клик на цитат во одговорот -> отвори и означи го соодветниот извор
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cite]");
+  if (!b) return;
+  const parts = b.dataset.cite.split(",").map((x) => x.trim());
+  const key = citeKey(parts[0] || "", parts[1] || "");
+  const card = [...document.querySelectorAll("#sources .src-card")].find((c) => c.dataset.key === key);
+  if (!card) { b.title = "Овој цитат не е меѓу прикажаните извори"; b.classList.add("opacity-60"); return; }
+  card.open = true;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.add("ring-4", "ring-lime");
+  setTimeout(() => card.classList.remove("ring-4", "ring-lime"), 1600);
+});
+
+function showUnderstood(rewrite) {
+  const box = $("understood");
+  if (!rewrite) { box.classList.add("hidden"); return; }
+  const lines = rewrite.split("\n").map((l) => l.trim()).filter(Boolean);
+  const terms = lines.length > 1 ? lines.slice(1).join(", ").split(/[,;]/).map((t) => t.trim()).filter(Boolean) : [];
+  $("understood-text").textContent = lines[0];
+  $("understood-terms").innerHTML = terms.slice(0, 8).map((t) =>
+    '<span class="text-xs bg-lime/40 text-forest rounded-full px-2.5 py-0.5">' + esc(t) + "</span>").join("");
+  box.classList.remove("hidden");
 }
 
 // ---------- Tabs ----------
@@ -288,22 +333,55 @@ async function runSearch(q) {
   $("q").value = q;
   showError("");
   $("results").classList.add("hidden");
-  setLoading(true, "Пребарувам низ документите и подготвувам одговор…");
+  $("understood").classList.add("hidden");
+  setLoading(true, "Го разбирам прашањето и барам низ законите…");
   $("search-btn").disabled = true;
+  const t0 = performance.now();
+  let answer = "";
+  const ans = $("answer");
   try {
-    const data = await jsonPost("/api/search", { query: q });
-    const ans = $("answer");
-    if (data.not_found) {
-      ans.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 font-medium">' + esc(data.answer) + "</div>";
-    } else if (data.error) {
-      ans.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4">' + esc(data.answer) + "</div>";
-    } else {
-      ans.innerHTML = renderRich(data.answer);
+    const res = await fetch("/api/search/stream", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }),
+    });
+    if (!res.ok) {
+      let d = null; try { d = await res.json(); } catch (e) {}
+      throw new Error(Array.isArray(d && d.detail) ? "Внесете најмалку 3 карактери." : (d && d.detail) || "Грешка (" + res.status + ").");
     }
-    $("sources").innerHTML = data.sources.length
-      ? data.sources.map((s, i) => sourceCard(s, q, i === 0)).join("")
-      : '<p class="text-sm text-ink/60">Нема индексирани документи. Додадете документи преку Админ панелот.</p>';
-    $("results").classList.remove("hidden");
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i).replace(/^data: /, "");
+        buf = buf.slice(i + 2);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "error") throw new Error(ev.detail);
+        if (ev.type === "sources") {
+          setLoading(false);
+          showUnderstood(ev.rewrite);
+          $("sources").innerHTML = ev.sources.length
+            ? ev.sources.map((s, i) => sourceCard(s, q, i === 0)).join("")
+            : '<p class="text-sm text-ink/60">Нема индексирани документи. Додадете документи преку Админ панелот.</p>';
+          ans.innerHTML = '<div class="flex items-center gap-2 text-ink/60"><div class="spin"></div>Го пишувам одговорот од пронајдените членови…</div>';
+          $("results").classList.remove("hidden");
+        } else if (ev.type === "delta") {
+          answer += ev.text;
+          ans.innerHTML = renderRich(answer) + '<span class="inline-block w-2 h-4 bg-sage animate-pulse align-middle"></span>';
+        } else if (ev.type === "done") {
+          if (ev.not_found || ev.error) {
+            ans.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 font-medium">' + esc(answer) + "</div>";
+          } else {
+            ans.innerHTML = renderRich(answer);
+          }
+          $("status-bar").textContent = "Одговорено за " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (ev.cached ? " (од кеш)" : "");
+        }
+      }
+    }
   } catch (e) {
     showError(e.message);
   } finally {
@@ -438,6 +516,11 @@ $("seed-btn").addEventListener("click", async () => {
     const h = await api("/api/health");
     $("status-bar").textContent = h.chunks + " индексирани делови од закони и правилници" + (h.llm_configured ? "" : " · ⚠ LLM не е конфигуриран");
   } catch (e) {}
+  // Линк за демо: /?q=прашање (и /?tab=cmp&q=... за споредба)
+  const p = new URLSearchParams(location.search);
+  if (p.get("q")) {
+    if (p.get("tab") === "cmp") { switchTab("cmp"); runCompare(p.get("q")); } else { runSearch(p.get("q")); }
+  }
 })();
 </script>
 </body>

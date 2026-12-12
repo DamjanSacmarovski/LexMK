@@ -23,6 +23,9 @@ class EmbeddingService:
             if settings.openai_base_url:
                 kwargs["base_url"] = settings.openai_base_url
             self.model = OpenAIEmbeddings(**kwargs)
+            # Qwen3-Embedding е трениран со инструкција само на прашањата (не на документите)
+            if "qwen3-embedding" in settings.embedding_model.lower() and settings.query_instruction:
+                self.query_prefix = f"Instruct: {settings.query_instruction}\nQuery: "
         elif provider == "local":
             from langchain_huggingface import HuggingFaceEmbeddings
 
