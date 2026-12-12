@@ -101,13 +101,18 @@ def search_stream(body: QueryIn):
     """Server-Sent Events: прво изворите, потоа одговорот дел по дел."""
 
     def events():
+        # 2 KB коментар-полнење: ги „пробива“ баферите на reverse proxy/прелистувач -> токените стигнуваат веднаш
+        yield ":" + " " * 2048 + "\n\n"
         try:
             for ev in answer_stream(body.query.strip()):
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': f'Грешка при пребарување: {exc}'}, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",  # nginx: не баферирај
+    })
 
 
 @app.post("/api/compare")

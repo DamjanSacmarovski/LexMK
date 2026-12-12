@@ -270,7 +270,10 @@ def answer_stream(query: str) -> Iterator[Dict]:
     if query in _STREAM_CACHE:
         cached = _STREAM_CACHE[query]
         yield {"type": "sources", "rewrite": cached["rewrite"], "sources": cached["sources"]}
-        yield {"type": "delta", "text": cached["answer"]}
+        # и кешираните одговори се „пишуваат“ постепено, како живиот стрим
+        for piece in re.findall(r"\S+\s*", cached["answer"]):
+            yield {"type": "delta", "text": piece}
+            time.sleep(0.015)
         yield {"type": "done", "not_found": cached["not_found"], "error": False, "cached": True}
         return
 

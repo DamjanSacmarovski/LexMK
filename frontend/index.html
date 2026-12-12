@@ -358,7 +358,7 @@ async function runSearch(q) {
       while ((i = buf.indexOf("\n\n")) >= 0) {
         const line = buf.slice(0, i).replace(/^data: /, "");
         buf = buf.slice(i + 2);
-        if (!line.trim()) continue;
+        if (!line.trim() || line.startsWith(":")) continue; // SSE коментар (полнење против баферирање)
         const ev = JSON.parse(line);
         if (ev.type === "error") throw new Error(ev.detail);
         if (ev.type === "sources") {
