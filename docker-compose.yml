@@ -3,7 +3,6 @@ services:
     build: .
     cpus: 1.5
     mem_limit: 1536m
-    restart: unless-stopped
     environment:
       PORT: "8000"
       # Тајни/поставки доаѓаат од RepoRun env values (не од .env во Git)
