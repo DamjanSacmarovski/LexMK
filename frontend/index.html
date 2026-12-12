@@ -30,7 +30,68 @@
   .mic-rec { background: #dc2626 !important; color: #fff !important; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(220,38,38,.2); } }
   .tab-active { background: #A3D977; color: #1E2421; }
+
+  /* ================= Темен режим (html.dark) =================
+     Ги препокрива истите Tailwind класи што ги користи страницата (и HTML-от генериран од JS),
+     наместо dark: варијанта на секој елемент. html.dark .x има поголема специфичност од .x. */
+  html.dark { color-scheme: dark; }
+  html.dark body { background: #111714; color: #E3E8E4; }
+  html.dark .bg-white { background-color: #1A221E; }
+  html.dark .bg-white\/70 { background-color: rgba(26, 34, 30, .7); }
+  html.dark .bg-paper { background-color: #243029; }
+  html.dark .bg-paper\/60 { background-color: rgba(36, 48, 41, .6); }
+  html.dark main .bg-forest, html.dark #drawer .bg-forest:not(.text-white) { background-color: #34503F; }
+  html.dark main button.bg-forest { background-color: #3F6B4F; }
+  html.dark main .hover\:bg-\[\#233229\]:hover { background-color: #4B7D5D; }
+  html.dark .bg-lime\/40 { background-color: rgba(163, 217, 119, .18); }
+  html.dark .hover\:bg-lime\/40:hover, html.dark .hover\:bg-lime\/50:hover { background-color: rgba(163, 217, 119, .2); }
+  html.dark .hover\:bg-paper:hover { background-color: #2D3B33; }
+  /* текст */
+  html.dark .text-ink { color: #E3E8E4; }
+  html.dark .text-ink\/80 { color: rgba(227, 232, 228, .82); }
+  html.dark .text-ink\/70 { color: rgba(227, 232, 228, .72); }
+  html.dark .text-ink\/60 { color: rgba(227, 232, 228, .62); }
+  html.dark .text-ink\/50 { color: rgba(227, 232, 228, .55); }
+  html.dark main .text-forest, html.dark #drawer .text-forest { color: #B9E08F; }
+  html.dark .text-forest\/80 { color: rgba(185, 224, 143, .85); }
+  /* на светлозелена (lime) подлога текстот останува темен */
+  html.dark .bg-lime, html.dark .bg-lime.text-forest, html.dark .bg-lime.text-ink, html.dark .tab-active { color: #1E2421; }
+  /* рамки */
+  html.dark .border, html.dark .border-t { border-color: rgba(255, 255, 255, .14); }
+  html.dark .border-black\/5 { border-color: rgba(255, 255, 255, .08); }
+  html.dark .border-black\/10 { border-color: rgba(255, 255, 255, .14); }
+  html.dark .border-forest\/30 { border-color: rgba(185, 224, 143, .3); }
+  html.dark .border-white\/30 { border-color: rgba(255, 255, 255, .3); }
+  html.dark .border-sage, html.dark .hover\:border-sage:hover { border-color: #8BC34A; }
+  html.dark .border-lime { border-color: rgba(163, 217, 119, .5); }
+  /* статуси: грешка / предупредување / успех */
+  html.dark .bg-red-50 { background-color: rgba(220, 38, 38, .12); }
+  html.dark .bg-red-100 { background-color: rgba(220, 38, 38, .22); }
+  html.dark .border-red-200 { border-color: rgba(248, 113, 113, .35); }
+  html.dark .text-red-800, html.dark .text-red-700 { color: #FCA5A5; }
+  html.dark .bg-amber-50 { background-color: rgba(245, 158, 11, .12); }
+  html.dark .border-amber-200 { border-color: rgba(245, 158, 11, .35); }
+  html.dark .text-amber-900 { color: #FCD34D; }
+  html.dark .text-green-800 { color: #86EFAC; }
+  /* полиња, означување, цитати, вртелешка */
+  html.dark input { color: #E3E8E4; }
+  html.dark input::placeholder { color: rgba(227, 232, 228, .45); }
+  html.dark #drawer input { background-color: #111714; }
+  html.dark mark { background: #3F5A2A; color: #F0F7E8; }
+  html.dark .cite { background: #34503F; color: #C8EBA2; }
+  html.dark .spin { border-color: #2D3B33; border-top-color: #B9E08F; }
+  html.dark .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+  html.dark header { background-color: #1C2A22; }
 </style>
+<script>
+  // примени ја темата пред цртањето (без бел „блесок“): зачуван избор, инаку системската поставка
+  (function () {
+    var s = localStorage.getItem("lexmk_theme");
+    if (s === "dark" || (!s && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches)) {
+      document.documentElement.classList.add("dark");
+    }
+  })();
+</script>
 </head>
 <body class="font-sans min-h-screen">
 
@@ -47,13 +108,27 @@
     </div>
 
     <nav class="flex items-center gap-1 bg-white/10 rounded-full p-1" role="tablist">
-      <button id="tab-rag" class="tab px-4 py-1.5 rounded-full text-sm font-semibold tab-active" data-tab="rag">Пребарување (RAG)</button>
-      <button id="tab-cmp" class="tab px-4 py-1.5 rounded-full text-sm font-semibold" data-tab="cmp">Споредба: Keyword vs. LexMK</button>
+      <button id="tab-rag" class="tab px-4 py-1.5 rounded-full text-sm font-semibold tab-active" data-tab="rag" data-i18n="tab_rag">Пребарување (RAG)</button>
+      <button id="tab-cmp" class="tab px-4 py-1.5 rounded-full text-sm font-semibold" data-tab="cmp" data-i18n="tab_cmp">Споредба: Keyword vs. LexMK</button>
     </nav>
 
-    <button id="open-admin" class="text-sm font-semibold border border-white/30 hover:bg-white/10 rounded-full px-4 py-1.5">
-      Админ / Додади документи
-    </button>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-0.5 bg-white/10 rounded-full p-1" role="group" aria-label="Јазик / Gjuha / Language">
+        <button type="button" class="lang-btn px-2.5 py-1 rounded-full text-xs font-bold hover:bg-white/15 transition-colors" data-lang="mk" title="Македонски">МК</button>
+        <button type="button" class="lang-btn px-2.5 py-1 rounded-full text-xs font-bold hover:bg-white/15 transition-colors" data-lang="sq" title="Shqip">SQ</button>
+        <button type="button" class="lang-btn px-2.5 py-1 rounded-full text-xs font-bold hover:bg-white/15 transition-colors" data-lang="en" title="English">EN</button>
+      </div>
+      <button id="theme-btn" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              title="Темен режим" aria-label="Темен режим" aria-pressed="false">
+        <!-- месечина: прикажана во светол режим (клик -> темен) -->
+        <svg id="theme-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <!-- сонце: прикажано во темен режим (клик -> светол) -->
+        <svg id="theme-sun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <button id="open-admin" class="text-sm font-semibold border border-white/30 hover:bg-white/10 rounded-full px-4 py-1.5" data-i18n="admin_btn">
+        Админ / Додади документи
+      </button>
+    </div>
   </div>
 </header>
 
@@ -62,28 +137,29 @@
   <!-- ================= TAB: RAG ================= -->
   <section id="view-rag">
     <div class="text-center pt-10 pb-6">
-      <h1 class="text-3xl md:text-4xl font-extrabold text-forest">Поставете го прашањето со свои зборови</h1>
-      <p class="mt-2 text-ink/70">Семантичко пребарување низ закони и интерни правилници, со одговор и точна цитирана одредба.</p>
+      <h1 class="text-3xl md:text-4xl font-extrabold text-forest" data-i18n="h1">Поставете го прашањето со свои зборови</h1>
+      <p class="mt-2 text-ink/70" data-i18n="sub">Семантичко пребарување низ закони и интерни правилници, со одговор и точна цитирана одредба.</p>
     </div>
 
     <form id="search-form" class="max-w-3xl mx-auto flex gap-2 bg-white rounded-2xl shadow-sm p-2 border border-black/5">
-      <input id="q" type="text" autocomplete="off" maxlength="500"
+      <input id="q" type="text" autocomplete="off" maxlength="500" data-i18n-ph="q_ph"
              placeholder="Пр. Што ми треба за да го препишам имотот на син ми?"
              class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent" />
-      <button id="mic-btn" type="button" title="Прашајте со глас (микрофон)" aria-label="Прашајте со глас"
+      <button id="mic-btn" type="button" title="Прашајте со глас (микрофон)" aria-label="Прашајте со глас" data-i18n-title="mic_title"
               class="shrink-0 w-12 rounded-xl text-forest hover:bg-lime/40 flex items-center justify-center transition-colors">
         <svg id="mic-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
         <svg id="stop-icon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       </button>
-      <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl">Пребарај</button>
+      <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl" data-i18n="search_btn">Пребарај</button>
     </form>
 
-    <div class="max-w-3xl mx-auto mt-4 flex flex-wrap justify-center gap-2" id="chips"></div>
+    <div class="max-w-3xl mx-auto mt-4 text-center text-xs font-semibold text-ink/50" data-i18n="try_label">Пробајте некое од овие прашања:</div>
+    <div class="max-w-3xl mx-auto mt-2 flex flex-wrap justify-center gap-2" id="chips"></div>
 
     <div id="status-bar" class="max-w-3xl mx-auto mt-3 text-center text-xs text-ink/50"></div>
 
     <div id="understood" class="hidden max-w-6xl mx-auto mt-8 bg-white/70 border border-dashed border-sage rounded-2xl px-5 py-4">
-      <div class="text-xs font-bold uppercase tracking-wider text-sage mb-1">Како LexMK го разбра прашањето</div>
+      <div class="text-xs font-bold uppercase tracking-wider text-sage mb-1" data-i18n="understood">Како LexMK го разбра прашањето</div>
       <p id="understood-text" class="text-sm text-ink/80 leading-relaxed"></p>
       <div id="understood-terms" class="flex flex-wrap gap-1.5 mt-2"></div>
     </div>
@@ -93,56 +169,91 @@
       <article class="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-black/5 p-6 h-fit">
         <div class="flex items-center gap-2 mb-3">
           <span class="w-2.5 h-2.5 rounded-full bg-sage"></span>
-          <h2 class="font-bold text-forest">AI Одговор</h2>
-          <button id="speak-btn" type="button" title="Прочитај го одговорот гласно"
+          <h2 class="font-bold text-forest" data-i18n="answer_h">AI Одговор</h2>
+          <button id="speak-btn" type="button" title="Прочитај го одговорот гласно" data-i18n-title="speak_title"
                   class="hidden ml-auto text-sm font-semibold text-forest bg-paper hover:bg-lime/50 rounded-full px-3 py-1 items-center gap-1.5 transition-colors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
             <span id="speak-label">Слушни</span>
           </button>
         </div>
         <div id="answer" class="leading-relaxed space-y-3"></div>
-        <p class="mt-5 pt-3 border-t text-xs text-ink/50">Одговорот е генериран исклучиво од пронајдените извадоци и не претставува правен совет. Проверете го изворот пред да постапите.</p>
+        <p class="mt-4 text-xs text-forest/80 bg-paper rounded-lg px-3 py-2" data-i18n="cite_hint">Кликнете на цитат за да го видите членот од законот.</p>
+        <p class="mt-4 pt-3 border-t text-xs text-ink/50" data-i18n="disclaimer">Одговорот е генериран исклучиво од пронајдените извадоци и не претставува правен совет. Проверете го изворот пред да постапите.</p>
       </article>
 
       <!-- Sources -->
       <aside class="lg:col-span-2">
-        <h2 class="font-bold text-forest mb-3">Топ 4 релевантни извори</h2>
+        <h2 class="font-bold text-forest mb-1" data-i18n="sources_h">Топ 4 релевантни извори</h2>
+        <p id="sources-note" class="text-xs text-ink/50 mb-3" data-i18n="sources_note"></p>
         <div id="sources" class="space-y-3"></div>
       </aside>
     </div>
+
+    <!-- Како работи + основни поими (под резултатите; пред првото прашање е веднаш под примерите) -->
+    <section id="intro" class="max-w-5xl mx-auto mt-10 space-y-6">
+      <div>
+        <h2 class="text-center font-bold text-forest mb-3" data-i18n="how_h">Како работи?</h2>
+        <ol class="grid gap-3 md:grid-cols-3">
+          <li class="bg-white rounded-2xl border border-black/5 p-4 flex gap-3">
+            <span class="shrink-0 w-7 h-7 rounded-full bg-lime text-forest font-extrabold flex items-center justify-center">1</span>
+            <span class="text-sm text-ink/80" data-i18n="how_1"></span>
+          </li>
+          <li class="bg-white rounded-2xl border border-black/5 p-4 flex gap-3">
+            <span class="shrink-0 w-7 h-7 rounded-full bg-lime text-forest font-extrabold flex items-center justify-center">2</span>
+            <span class="text-sm text-ink/80" data-i18n="how_2"></span>
+          </li>
+          <li class="bg-white rounded-2xl border border-black/5 p-4 flex gap-3">
+            <span class="shrink-0 w-7 h-7 rounded-full bg-lime text-forest font-extrabold flex items-center justify-center">3</span>
+            <span class="text-sm text-ink/80" data-i18n="how_3"></span>
+          </li>
+        </ol>
+      </div>
+
+      <details id="glossary" class="bg-white rounded-2xl border border-black/5 shadow-sm">
+        <summary class="px-5 py-4 flex items-center gap-3">
+          <span class="text-lg" aria-hidden="true">📖</span>
+          <span class="flex-1">
+            <span class="block font-bold text-forest" data-i18n="gloss_h">Основни поими за катастарот</span>
+            <span class="block text-xs text-ink/60" data-i18n="gloss_sub"></span>
+          </span>
+          <svg class="chev shrink-0 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+        </summary>
+        <dl id="gloss-list" class="px-5 pb-5 grid gap-3 md:grid-cols-2"></dl>
+      </details>
+    </section>
   </section>
 
   <!-- ================= TAB: COMPARE ================= -->
   <section id="view-cmp" class="hidden">
     <div class="text-center pt-10 pb-6">
-      <h1 class="text-3xl md:text-4xl font-extrabold text-forest">Keyword vs. Семантичко пребарување</h1>
-      <p class="mt-2 text-ink/70">Истото прашање, два пристапа: класичен пребарувач (сите зборови дословно) наспроти LexMK.</p>
+      <h1 class="text-3xl md:text-4xl font-extrabold text-forest" data-i18n="cmp_h1">Keyword vs. Семантичко пребарување</h1>
+      <p class="mt-2 text-ink/70" data-i18n="cmp_sub">Истото прашање, два пристапа: класичен пребарувач (сите зборови дословно) наспроти LexMK.</p>
     </div>
 
     <form id="cmp-form" class="max-w-3xl mx-auto flex gap-2 bg-white rounded-2xl shadow-sm p-2 border border-black/5">
       <input id="cq" type="text" autocomplete="off" maxlength="500"
              class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent"
-             placeholder="Внесете прашање со секојдневни зборови…" />
-      <button type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl">Спореди</button>
+             placeholder="Внесете прашање со секојдневни зборови…" data-i18n-ph="cq_ph" />
+      <button type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl" data-i18n="cmp_btn">Спореди</button>
     </form>
     <div class="max-w-3xl mx-auto mt-4 flex flex-wrap justify-center gap-2" id="cmp-chips"></div>
 
     <div id="cmp-results" class="mt-8 hidden grid gap-5 md:grid-cols-2">
       <div class="bg-white rounded-2xl border border-red-200 shadow-sm p-5">
         <div class="flex items-center justify-between mb-1">
-          <h3 class="font-bold text-red-800">Класично пребарување по клучни зборови</h3>
+          <h3 class="font-bold text-red-800" data-i18n="kw_h">Класично пребарување по клучни зборови</h3>
           <span id="kw-count" class="text-xs font-bold bg-red-100 text-red-800 px-2.5 py-1 rounded-full"></span>
         </div>
-        <p class="text-xs text-ink/60 mb-3">Бара документи што ги содржат СИТЕ зборови од прашањето дословно.</p>
+        <p class="text-xs text-ink/60 mb-3" data-i18n="kw_desc">Бара документи што ги содржат СИТЕ зборови од прашањето дословно.</p>
         <div id="kw-tokens" class="flex flex-wrap gap-1.5 mb-4"></div>
         <div id="kw-body"></div>
       </div>
       <div class="bg-white rounded-2xl border border-lime shadow-sm p-5">
         <div class="flex items-center justify-between mb-1">
-          <h3 class="font-bold text-forest">LexMK — семантичко пребарување</h3>
+          <h3 class="font-bold text-forest" data-i18n="sem_h">LexMK — семантичко пребарување</h3>
           <span id="sem-count" class="text-xs font-bold bg-lime/40 text-forest px-2.5 py-1 rounded-full"></span>
         </div>
-        <p class="text-xs text-ink/60 mb-3">Го разбира значењето на прашањето и ги наоѓа релевантните членови.</p>
+        <p class="text-xs text-ink/60 mb-3" data-i18n="sem_desc">Го разбира значењето на прашањето и ги наоѓа релевантните членови.</p>
         <div id="sem-body" class="space-y-3"></div>
       </div>
     </div>
@@ -154,40 +265,40 @@
   <div id="error" class="hidden max-w-3xl mx-auto mt-6 bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm"></div>
 </main>
 
-<footer class="text-center text-xs text-ink/50 pb-8">LexMK · MVP · Индексирани: Закон за катастар на недвижности (со измени 2019 и 2024), Закон за облигационите односи, Закон за сопственост и други стварни права (консолидирани текстови). Не претставува правен совет.</footer>
+<footer class="text-center text-xs text-ink/50 pb-8" data-i18n="footer">LexMK · MVP · Индексирани: Закон за катастар на недвижности (со измени 2019 и 2024), Закон за облигационите односи, Закон за сопственост и други стварни права (консолидирани текстови). Не претставува правен совет.</footer>
 
 <!-- ================= ADMIN DRAWER ================= -->
 <div id="drawer-bg" class="hidden fixed inset-0 bg-black/40 z-40"></div>
 <aside id="drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl translate-x-full transition-transform duration-200 flex flex-col">
   <div class="bg-forest text-white px-5 py-4 flex items-center justify-between">
-    <h2 class="font-bold">Админ / Додади документи</h2>
-    <button id="close-admin" class="text-2xl leading-none px-2" aria-label="Затвори">×</button>
+    <h2 class="font-bold" data-i18n="admin_btn">Админ / Додади документи</h2>
+    <button id="close-admin" class="text-2xl leading-none px-2" aria-label="Затвори" data-i18n-title="close">×</button>
   </div>
   <div class="p-5 overflow-y-auto flex-1 space-y-6">
     <div id="admin-health" class="text-xs bg-paper rounded-lg p-3 text-ink/70"></div>
 
     <div>
-      <label class="block text-sm font-semibold mb-1" for="admin-token">Админ токен</label>
-      <input id="admin-token" type="password" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Остави празно ако не е зададен ADMIN_TOKEN" />
+      <label class="block text-sm font-semibold mb-1" for="admin-token" data-i18n="adm_token">Админ токен</label>
+      <input id="admin-token" type="password" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Остави празно ако не е зададен ADMIN_TOKEN" data-i18n-ph="adm_token_ph" />
     </div>
 
     <div>
-      <h3 class="text-sm font-semibold mb-2">Прикачи документ (.pdf или .txt)</h3>
+      <h3 class="text-sm font-semibold mb-2" data-i18n="adm_upload">Прикачи документ (.pdf или .txt)</h3>
       <label id="dropzone" class="block border-2 border-dashed border-forest/30 hover:border-sage rounded-xl p-6 text-center cursor-pointer text-sm text-ink/70">
         <input id="file-input" type="file" accept=".pdf,.txt" multiple class="hidden" />
-        <span id="file-label">Кликнете или повлечете датотеки овде</span>
+        <span id="file-label" data-i18n="adm_drop">Кликнете или повлечете датотеки овде</span>
       </label>
       <input id="doc-title" type="text" class="w-full border rounded-lg px-3 py-2 text-sm mt-3"
-             placeholder="Наслов на документот (опционално, пр. Закон за ...)" />
-      <button id="upload-btn" class="mt-3 w-full bg-forest text-white font-semibold rounded-lg py-2.5 disabled:opacity-50">Прикачи и индексирај</button>
+             placeholder="Наслов на документот (опционално, пр. Закон за ...)" data-i18n-ph="adm_doc_title_ph" />
+      <button id="upload-btn" class="mt-3 w-full bg-forest text-white font-semibold rounded-lg py-2.5 disabled:opacity-50" data-i18n="adm_upload_btn">Прикачи и индексирај</button>
       <div id="upload-status" class="mt-3 text-sm space-y-1"></div>
-      <p class="text-xs text-ink/50 mt-2">Документот автоматски се дели по „Член N“, се генерираат embeddings и се зачувуваат во векторската база.</p>
+      <p class="text-xs text-ink/50 mt-2" data-i18n="adm_note">Документот автоматски се дели по „Член N“, се генерираат embeddings и се зачувуваат во векторската база.</p>
     </div>
 
     <div>
       <div class="flex items-center justify-between mb-2">
-        <h3 class="text-sm font-semibold">Индексирани документи</h3>
-        <button id="seed-btn" class="text-xs font-semibold text-forest border border-forest/30 rounded-full px-3 py-1 hover:bg-paper">Вчитај демо податоци</button>
+        <h3 class="text-sm font-semibold" data-i18n="adm_indexed">Индексирани документи</h3>
+        <button id="seed-btn" class="text-xs font-semibold text-forest border border-forest/30 rounded-full px-3 py-1 hover:bg-paper" data-i18n="adm_seed">Вчитај демо податоци</button>
       </div>
       <ul id="doc-list" class="space-y-2 text-sm"></ul>
     </div>
@@ -195,13 +306,239 @@
 </aside>
 
 <script>
-const EXAMPLES = [
-  "Што ми треба за да го препишам имотот на син ми?",
-  "Купив стан, кога станувам вистински сопственик?",
-  "Може ли да го вратам подарокот ако син ми ме навреди?",
-  "Мојот дедо имал земја која никогаш не била запишана, како да ја запишеме?",
-  "Колку чини виза за САД?",
+// ---------- Јазик на интерфејсот и одговорот: mk | sq | en ----------
+const LANGS = ["mk", "sq", "en"];
+const EXAMPLES_BY_LANG = {
+  mk: [
+    "Што ми треба за да го препишам имотот на син ми?",
+    "Купив стан, кога станувам вистински сопственик?",
+    "Може ли да го вратам подарокот ако син ми ме навреди?",
+    "Мојот дедо имал земја која никогаш не била запишана, како да ја запишеме?",
+    "Колку чини виза за САД?",
+  ],
+  sq: [
+    "Çfarë më duhet për ta kaluar pronën në emër të djalit tim?",
+    "Bleva një banesë, kur bëhem pronar i vërtetë?",
+    "A mund ta kërkoj mbrapsht dhuratën nëse djali im më fyen?",
+    "Gjyshi im kishte tokë që nuk u regjistrua kurrë, si ta regjistrojmë?",
+    "Sa kushton viza për SHBA?",
+  ],
+  en: [
+    "What do I need to transfer my property to my son?",
+    "I bought a flat — when do I become the real owner?",
+    "Can I take back a gift if my son insults me?",
+    "My grandfather had land that was never registered — how do we register it?",
+    "How much does a US visa cost?",
+  ],
+};
+// клуч -> [македонски, албански, англиски]
+const TR = {
+  page_title: ["LexMK — Семантичко правно пребарување", "LexMK — Kërkim juridik semantik", "LexMK — Semantic legal search"],
+  tab_rag: ["Прашај", "Pyet", "Ask"],
+  tab_cmp: ["Споредба со обично пребарување", "Krahasim me kërkimin e zakonshëm", "Compare with ordinary search"],
+  admin_btn: ["Админ / Додади документи", "Admin / Shto dokumente", "Admin / Add documents"],
+  h1: ["Прашајте за вашиот имот и катастарот", "Pyetni për pronën tuaj dhe kadastrin", "Ask about your property and the cadastre"],
+  sub: ["Прашајте со свои зборови за запишување во катастарот, купување или подарување имот и сопственост на недвижности во Северна Македонија. Добивате краток одговор и точниот член од законот.",
+        "Pyetni me fjalët tuaja për regjistrimin në kadastër, blerjen ose dhurimin e pronës dhe pronësinë mbi patundshmëritë në Maqedoninë e Veriut. Merrni një përgjigje të shkurtër dhe nenin e saktë të ligjit.",
+        "Ask in your own words about registering property in the cadastre, buying or gifting property, and real estate ownership in North Macedonia. You get a short answer and the exact article of the law."],
+  try_label: ["Пробајте некое од овие прашања:", "Provoni një nga këto pyetje:", "Try one of these questions:"],
+  q_ph: ["Пр. Што ми треба за да го препишам имотот на син ми?", "P.sh. Çfarë më duhet për ta kaluar pronën në emër të djalit tim?", "E.g. What do I need to transfer my property to my son?"],
+  mic_title: ["Прашајте со глас (микрофон)", "Pyetni me zë (mikrofon)", "Ask by voice (microphone)"],
+  mic_stop_title: ["Кликнете за крај на снимањето", "Klikoni për të ndalur regjistrimin", "Click to stop recording"],
+  search_btn: ["Пребарај", "Kërko", "Search"],
+  understood: ["Како LexMK го разбра прашањето", "Si e kuptoi LexMK pyetjen (terma juridikë në maqedonisht)", "How LexMK understood the question (legal terms in Macedonian)"],
+  answer_h: ["Одговор", "Përgjigja", "Answer"],
+  cite_hint: ["Кликнете на цитат во заграда, на пр. [ЗКН, Член 143], за да го видите членот од законот.",
+              "Klikoni një citim në kllapa, p.sh. [ЗКН, Neni 143], për të parë nenin e ligjit.",
+              "Click a citation in brackets, e.g. [ЗКН, Article 143], to see the article of the law."],
+  speak_title: ["Прочитај го одговорот гласно", "Lexoje përgjigjen me zë", "Read the answer aloud"],
+  speak: ["Слушни", "Dëgjo", "Listen"],
+  stop: ["Стоп", "Ndalo", "Stop"],
+  speak_loading: ["Се вчитува… (стоп)", "Po ngarkohet… (ndalo)", "Loading… (stop)"],
+  disclaimer: ["Одговорот е напишан само врз основа на прикажаните членови од законите и не е правен совет. За вашиот конкретен случај обратете се до Агенцијата за катастар на недвижности, нотар или адвокат.",
+               "Përgjigja është shkruar vetëm në bazë të neneve të ligjeve që shfaqen dhe nuk është këshillë juridike. Për rastin tuaj konkret drejtohuni te Agjencia për Kadastër të Patundshmërive, te noteri ose te avokati.",
+               "The answer is based only on the law articles shown and is not legal advice. For your specific case, contact the Agency for Real Estate Cadastre, a notary or a lawyer."],
+  sources_h: ["Членови од законите на кои се темели одговорот", "Nenet e ligjeve mbi të cilat bazohet përgjigja", "Law articles the answer is based on"],
+  sources_note: ["", "Teksti i neneve shfaqet në gjuhën origjinale (maqedonisht).", "The article text is shown in the original Macedonian."],
+  score_title: ["Колку членот одговара на вашето прашање", "Sa i përgjigjet neni pyetjes suaj", "How closely the article matches your question"],
+  word_article: ["Член", "Neni", "Article"],
+  word_para: ["Став", "Paragrafi", "Paragraph"],
+  word_paras: ["Ставови", "Paragrafët", "Paragraphs"],
+  how_h: ["Како работи?", "Si funksionon?", "How does it work?"],
+  how_1: ["Напишете или изговорете го прашањето со свои зборови — не мора да ги знаете правните поими.",
+          "Shkruani ose thoni pyetjen me fjalët tuaja — nuk keni nevojë t'i dini termat juridikë.",
+          "Type or say your question in your own words — you don't need to know the legal terms."],
+  how_2: ["LexMK ги пребарува законите за катастар, сопственост и договори и ги наоѓа членовите што се однесуваат на вашето прашање.",
+          "LexMK kërkon në ligjet për kadastrin, pronësinë dhe kontratat dhe gjen nenet që kanë të bëjnë me pyetjen tuaj.",
+          "LexMK searches the laws on the cadastre, ownership and contracts and finds the articles that apply to your question."],
+  how_3: ["Добивате краток одговор со цитат. Кликнете на цитатот за да го прочитате членот, или на „Слушни“ за да го слушнете одговорот.",
+          "Merrni një përgjigje të shkurtër me citim. Klikoni citimin për të lexuar nenin, ose „Dëgjo“ për ta dëgjuar përgjigjen.",
+          "You get a short answer with a citation. Click the citation to read the article, or “Listen” to hear the answer."],
+  gloss_h: ["Основни поими за катастарот", "Termat bazë për kadastrin", "Key cadastre terms"],
+  gloss_sub: ["Објаснети според Законот за катастар на недвижности — кликнете за да ги видите",
+              "Të shpjeguara sipas Ligjit për kadastër të patundshmërive — klikoni për t'i parë",
+              "Explained according to the Law on Real Estate Cadastre — click to view"],
+  gloss_source: ["Извор", "Burimi", "Source"],
+  cmp_h1: ["Обично пребарување наспроти LexMK", "Kërkimi i zakonshëm kundrejt LexMK", "Ordinary search vs. LexMK"],
+  cmp_sub: ["Истото прашање, два пристапа: класичен пребарувач (сите зборови дословно) наспроти LexMK.",
+            "E njëjta pyetje, dy qasje: kërkues klasik (të gjitha fjalët fjalë për fjalë) kundrejt LexMK.",
+            "The same question, two approaches: a classic search engine (all words verbatim) versus LexMK."],
+  cq_ph: ["Внесете прашање со секојдневни зборови…", "Shkruani pyetjen me fjalë të përditshme…", "Type a question in everyday words…"],
+  cmp_btn: ["Спореди", "Krahaso", "Compare"],
+  kw_h: ["Класично пребарување по клучни зборови", "Kërkim klasik me fjalë kyçe", "Classic keyword search"],
+  kw_desc: ["Бара документи што ги содржат СИТЕ зборови од прашањето дословно.", "Kërkon dokumente që përmbajnë TË GJITHA fjalët e pyetjes fjalë për fjalë.", "Looks for documents that contain ALL the words of the question verbatim."],
+  sem_h: ["LexMK — семантичко пребарување", "LexMK — kërkim semantik", "LexMK — semantic search"],
+  sem_desc: ["Го разбира значењето на прашањето и ги наоѓа релевантните членови.", "E kupton kuptimin e pyetjes dhe gjen nenet përkatëse.", "Understands the meaning of the question and finds the relevant articles."],
+  loader: ["Пребарувам…", "Po kërkoj…", "Searching…"],
+  footer: ["LexMK · Одговорите се темелат на: Законот за катастар на недвижности (со измените од 2019 и 2024), Законот за облигационите односи и Законот за сопственост и други стварни права (консолидирани текстови). Не претставува правен совет.",
+           "LexMK · Përgjigjet bazohen në: Ligjin për kadastër të patundshmërive (me ndryshimet e vitit 2019 dhe 2024), Ligjin për marrëdhëniet e detyrimeve dhe Ligjin për pronësi dhe të drejta tjera sendore (tekste të konsoliduara). Nuk është këshillë juridike.",
+           "LexMK · Answers are based on: the Law on Real Estate Cadastre (with the 2019 and 2024 amendments), the Law on Obligations and the Law on Ownership and Other Real Rights (consolidated texts). Not legal advice."],
+  close: ["Затвори", "Mbyll", "Close"],
+  theme_dark: ["Темен режим", "Modaliteti i errët", "Dark mode"],
+  theme_light: ["Светол режим", "Modaliteti i ndritshëm", "Light mode"],
+  adm_token: ["Админ токен", "Token i administratorit", "Admin token"],
+  adm_token_ph: ["Остави празно ако не е зададен ADMIN_TOKEN", "Lëreni bosh nëse ADMIN_TOKEN nuk është caktuar", "Leave empty if ADMIN_TOKEN is not set"],
+  adm_upload: ["Прикачи документ (.pdf или .txt)", "Ngarko dokument (.pdf ose .txt)", "Upload a document (.pdf or .txt)"],
+  adm_drop: ["Кликнете или повлечете датотеки овде", "Klikoni ose tërhiqni skedarët këtu", "Click or drag files here"],
+  adm_doc_title_ph: ["Наслов на документот (опционално, пр. Закон за ...)", "Titulli i dokumentit (opsional, p.sh. Ligji për ...)", "Document title (optional, e.g. Law on ...)"],
+  adm_upload_btn: ["Прикачи и индексирај", "Ngarko dhe indekso", "Upload and index"],
+  adm_note: ["Документот автоматски се дели по „Член N“, се генерираат embeddings и се зачувуваат во векторската база.",
+             "Dokumenti ndahet automatikisht sipas „Neni N“, gjenerohen embeddings dhe ruhen në bazën vektoriale.",
+             "The document is split automatically by “Article N”, embeddings are generated and stored in the vector database."],
+  adm_indexed: ["Индексирани документи", "Dokumente të indeksuara", "Indexed documents"],
+  adm_seed: ["Вчитај демо податоци", "Ngarko të dhënat demo", "Load demo data"],
+  adm_chunks: ["Делови во базата:", "Pjesë në bazë:", "Chunks in the database:"],
+  adm_not_conf: ["не е конфигуриран", "nuk është konfiguruar", "not configured"],
+  adm_token_req: ["админ токен: потребен", "token administratori: i nevojshëm", "admin token: required"],
+  adm_parts: ["делови", "pjesë", "chunks"],
+  adm_delete: ["Избриши", "Fshi", "Delete"],
+  adm_no_docs: ["Нема документи.", "Nuk ka dokumente.", "No documents."],
+  adm_confirm_del: ["Да се избрише документот од базата?", "Të fshihet dokumenti nga baza?", "Delete the document from the database?"],
+  adm_pick_file: ["Изберете најмалку една датотека.", "Zgjidhni të paktën një skedar.", "Select at least one file."],
+  adm_indexing: ["Индексирам (chunking + embeddings)…", "Po indeksoj (chunking + embeddings)…", "Indexing (chunking + embeddings)…"],
+  min3: ["Внесете најмалку 3 карактери.", "Shkruani të paktën 3 karaktere.", "Enter at least 3 characters."],
+  err_generic: ["Настана грешка", "Ndodhi një gabim", "An error occurred"],
+  err: ["Грешка", "Gabim", "Error"],
+  searching: ["Го разбирам прашањето и барам низ законите…", "Po e kuptoj pyetjen dhe po kërkoj në ligje…", "Understanding the question and searching the laws…"],
+  no_docs_admin: ["Нема индексирани документи. Додадете документи преку Админ панелот.", "Nuk ka dokumente të indeksuara. Shtoni dokumente nga paneli Admin.", "No indexed documents. Add documents through the Admin panel."],
+  writing: ["Го пишувам одговорот од пронајдените членови…", "Po e shkruaj përgjigjen nga nenet e gjetura…", "Writing the answer from the retrieved articles…"],
+  answered: ["Одговорено за", "U përgjigj për", "Answered in"],
+  from_cache: [" (од кеш)", " (nga cache)", " (from cache)"],
+  page: ["стр.", "fq.", "p."],
+  open_orig: ["Отвори оригинал", "Hap origjinalin", "Open original"],
+  show_src: ["Прикажи го изворот", "Shfaq burimin", "Show the source"],
+  cite_missing: ["Овој цитат не е меѓу прикажаните извори", "Ky citim nuk është ndër burimet e shfaqura", "This citation is not among the shown sources"],
+  mic_unsupported: ["Овој прелистувач не поддржува снимање од микрофон.", "Ky shfletues nuk e mbështet regjistrimin nga mikrofoni.", "This browser does not support microphone recording."],
+  mic_denied: ["Немате дозвола за микрофонот. Дозволете пристап во прелистувачот и обидете се повторно.", "Nuk keni leje për mikrofonin. Lejoni qasjen në shfletues dhe provoni përsëri.", "No microphone permission. Allow access in your browser and try again."],
+  listening: ["🎙 Слушам… кажете го прашањето (снимањето запира само кога ќе замолкнете).", "🎙 Po dëgjoj… thoni pyetjen (regjistrimi ndalet vetë kur të heshtni).", "🎙 Listening… say your question (recording stops by itself when you go quiet)."],
+  no_speech: ["Не слушнав ништо. Кликнете на микрофонот и кажете го прашањето.", "Nuk dëgjova asgjë. Klikoni mikrofonin dhe thoni pyetjen.", "I didn't hear anything. Click the microphone and say your question."],
+  recognizing: ["Го препознавам говорот…", "Po e njoh të folurën…", "Recognising speech…"],
+  rec_short: ["Снимката е премногу кратка.", "Regjistrimi është shumë i shkurtër.", "The recording is too short."],
+  not_understood: ["Не го разбрав прашањето. Обидете се повторно, погласно и поблиску до микрофонот.", "Nuk e kuptova pyetjen. Provoni përsëri, më me zë dhe më afër mikrofonit.", "I didn't catch the question. Try again, louder and closer to the microphone."],
+  tts_blocked: ["Прелистувачот го блокираше звукот — кликнете „Слушни“ повторно.", "Shfletuesi e bllokoi zërin — klikoni „Dëgjo“ përsëri.", "The browser blocked the sound — click “Listen” again."],
+  tts_failed: ["Читањето на глас не успеа", "Leximi me zë dështoi", "Reading aloud failed"],
+  audio_fail: ["Аудиото не може да се пушти.", "Audio nuk mund të luhet.", "The audio could not be played."],
+  tts_unavail: ["Читањето на глас моментално не е достапно.", "Leximi me zë nuk është i disponueshëm për momentin.", "Reading aloud is not available right now."],
+  no_voice: ["Вашиот прелистувач нема глас за овој јазик. Отворете ја страницата во Microsoft Edge за читање на глас.", "Shfletuesi juaj nuk ka zë për këtë gjuhë. Hapeni faqen në Microsoft Edge për lexim me zë.", "Your browser has no voice for this language. Open the page in Microsoft Edge to read aloud."],
+  not_started: ["Читањето на глас не започна. Проверете дали серверот работи и обидете се повторно.", "Leximi me zë nuk filloi. Kontrolloni nëse serveri punon dhe provoni përsëri.", "Reading aloud did not start. Check that the server is running and try again."],
+  comparing: ["Споредувам…", "Po krahasoj…", "Comparing…"],
+  results: ["резултати", "rezultate", "results"],
+  zero_text: ["Ниту еден документ не ги содржи сите зборови дословно.", "Asnjë dokument nuk i përmban të gjitha fjalët fjalë për fjalë.", "No document contains all the words verbatim."],
+  missing_words: ["Зборови што воопшто не постојат во базата:", "Fjalë që nuk ekzistojnë fare në bazë:", "Words that do not exist in the database at all:"],
+  no_indexed: ["Нема индексирани документи.", "Nuk ka dokumente të indeksuara.", "No indexed documents."],
+  status_chunks: ["делови од законите за имот и катастар се подготвени за пребарување", "pjesë nga ligjet për pronën dhe kadastrin janë gati për kërkim", "sections of the property and cadastre laws are ready to search"],
+  llm_missing: ["⚠ LLM не е конфигуриран", "⚠ LLM nuk është konfiguruar", "⚠ LLM is not configured"],
+};
+// Основни поими за катастарот. Дефинициите се од Законот за катастар на недвижности (ЗКН):
+// Член 2 (дефиниции), Член 143 (конститутивност на запишувањето), Член 156 (имотен лист),
+// Член 6 и 155 (Агенцијата). Терминологијата на албански е како во Северна Македонија
+// („patundshmëri“, „fletë-pronësi“, „Agjencia për Kadastër të Patundshmërive“), не како во Албанија/Косово.
+const GLOSSARY = [
+  { src: "ЗКН, Член 2",
+    term: ["Катастар на недвижности", "Kadastër i patundshmërive", "Real estate cadastre"],
+    def: ["Јавна книга во која се запишуваат правото на сопственост и другите стварни права на недвижностите, податоците за недвижностите, како и други права и факти чие запишување е утврдено со закон.",
+          "Libër publik në të cilin regjistrohen e drejta e pronësisë dhe të drejtat e tjera sendore mbi patundshmëritë, të dhënat për patundshmëritë, si dhe të drejta dhe fakte të tjera, regjistrimi i të cilave është përcaktuar me ligj.",
+          "A public register in which ownership and other real rights over real estate, data about the real estate, and other rights and facts whose registration is established by law are recorded."] },
+  { src: "ЗКН, Член 2",
+    term: ["Недвижности", "Patundshmëri", "Real estate"],
+    def: ["Земјишта, згради, посебни и заеднички делови на згради, други објекти и инфраструктурни објекти.",
+          "Toka, ndërtesa, pjesë të veçanta dhe të përbashkëta të ndërtesave, objekte të tjera dhe objekte infrastrukturore.",
+          "Land, buildings, separate and common parts of buildings, other structures and infrastructure facilities."] },
+  { src: "ЗКН, Член 143",
+    term: ["Запишување во катастарот", "Regjistrimi në kadastër", "Registration in the cadastre"],
+    def: ["Правото на сопственост и другите стварни права на недвижностите се стекнуваат со запишување во катастарот, а престануваат со бришење на запишувањето. Затоа, по купување или подарок, правото треба да се запише во катастарот.",
+          "E drejta e pronësisë dhe të drejtat e tjera sendore mbi patundshmëritë fitohen me regjistrimin në kadastër dhe shuhen me fshirjen e regjistrimit. Prandaj, pas blerjes ose dhurimit, e drejta duhet të regjistrohet në kadastër.",
+          "Ownership and other real rights over real estate are acquired by registration in the cadastre and end when the registration is deleted. So after a purchase or a gift, the right must be registered in the cadastre."] },
+  { src: "ЗКН, Член 156",
+    term: ["Имотен лист", "Fletë-pronësi", "Property certificate"],
+    def: ["Јавна исправа со која се докажува запишаното право на сопственост и другите стварни права на недвижностите. Содржи податоци за катастарските парцели, зградите и носителите на правата.",
+          "Dokument publik me të cilin dëshmohet e drejta e regjistruar e pronësisë dhe të drejtat e tjera sendore mbi patundshmëritë. Përmban të dhëna për parcelat kadastrale, ndërtesat dhe bartësit e të drejtave.",
+          "A public document that proves the registered ownership and other real rights over real estate. It contains data on the cadastral parcels, the buildings and the right holders."] },
+  { src: "ЗКН, Член 2",
+    term: ["Катастарска парцела", "Parcelë kadastrale", "Cadastral parcel"],
+    def: ["Основна катастарска единица: дел од земјиштето од најмалку 1 m², определен со граници, со една катастарска култура и класа, во една катастарска општина, кој им припаѓа на определени носители на правото на сопственост.",
+          "Njësia bazë kadastrale: pjesë e tokës jo më e vogël se 1 m², e përcaktuar me kufij, me një kulturë dhe klasë kadastrale, në një komunë kadastrale, që u përket bartësve të caktuar të së drejtës së pronësisë.",
+          "The basic cadastral unit: a piece of land of at least 1 m², defined by boundaries, with one cadastral land use and class, in one cadastral municipality, belonging to specific holders of the ownership right."] },
+  { src: "ЗКН, Член 2",
+    term: ["Катастарска општина", "Komunë kadastrale", "Cadastral municipality"],
+    def: ["Катастарска единица која по правило опфаќа едно населено место.",
+          "Njësi kadastrale që si rregull përfshin një vendbanim.",
+          "A cadastral unit that, as a rule, covers one settlement."] },
+  { src: "ЗКН, Член 2",
+    term: ["Носител на право", "Bartës i së drejtës", "Right holder"],
+    def: ["Физичко лице, правно лице, државата, општината или градот Скопје, на чие име е запишано правото на недвижноста во катастарот.",
+          "Person fizik, person juridik, shteti, komuna ose Qyteti i Shkupit, në emër të të cilit është regjistruar e drejta mbi patundshmërinë në kadastër.",
+          "A natural person, a legal person, the State, a municipality or the City of Skopje, in whose name the right over the real estate is registered in the cadastre."] },
+  { src: "ЗКН, Член 2",
+    term: ["Овластен геодет", "Gjeodet i autorizuar", "Authorised surveyor"],
+    def: ["Физичко лице кое има овластување да врши геодетски работи (на пример, мерење на имотот) според Законот за катастар на недвижности.",
+          "Person fizik që ka autorizim për të kryer punë gjeodezike (për shembull, matjen e pronës) sipas Ligjit për kadastër të patundshmërive.",
+          "A natural person authorised to carry out geodetic work (for example, surveying a property) under the Law on Real Estate Cadastre."] },
+  { src: "ЗКН, Член 6 и 155",
+    term: ["Агенција за катастар на недвижности (АКН)", "Agjencia për Kadastër të Patundshmërive (AKP)", "Agency for Real Estate Cadastre (AREC)"],
+    def: ["Државна агенција со седиште во Скопје која ги издава податоците од катастарот на недвижности, на пример имотниот лист.",
+          "Agjenci shtetërore me seli në Shkup që lëshon të dhënat nga kadastri i patundshmërive, për shembull fletë-pronësinë.",
+          "A state agency based in Skopje that issues data from the real estate cadastre, for example the property certificate."] },
 ];
+// Називи на законите (кратенките остануваат како во цитатите)
+const LAW_NAMES = {
+  "ЗКН": ["Закон за катастар на недвижности", "Ligji për kadastër të patundshmërive", "Law on Real Estate Cadastre"],
+  "ЗКН-измени 2019": ["Закон за изменување и дополнување на Законот за катастар на недвижности (2019)",
+                      "Ligji për ndryshimin dhe plotësimin e Ligjit për kadastër të patundshmërive (2019)",
+                      "Law Amending and Supplementing the Law on Real Estate Cadastre (2019)"],
+  "ЗКН-дополнување 2024": ["Закон за дополнување на Законот за катастар на недвижности (2024)",
+                           "Ligji për plotësimin e Ligjit për kadastër të patundshmërive (2024)",
+                           "Law Supplementing the Law on Real Estate Cadastre (2024)"],
+  "ЗОО": ["Закон за облигационите односи", "Ligji për marrëdhëniet e detyrimeve", "Law on Obligations"],
+  "ЗСДСП": ["Закон за сопственост и други стварни права", "Ligji për pronësi dhe të drejta tjera sendore", "Law on Ownership and Other Real Rights"],
+};
+
+let LANG = localStorage.getItem("lexmk_lang");
+if (!LANGS.includes(LANG)) LANG = "mk";
+const t = (k) => { const v = TR[k]; return v ? (v[LANGS.indexOf(LANG)] || v[0]) : k; };
+const pick = (arr) => arr[LANGS.indexOf(LANG)] || arr[0];
+// „Член 143, Став 1“ -> „Neni 143, Paragrafi 1“ / „Article 143, Paragraph 1“ (само за приказ)
+const localizeLoc = (s) => LANG === "mk" ? String(s || "") : String(s || "")
+  .replace(/Ставови/g, t("word_paras")).replace(/Став/g, t("word_para")).replace(/Член/g, t("word_article"));
+// моделот понекогаш ги „транслитерира“ цитатите (Stav 4, Стаvi 1–2, Člen 5) -> врати ги во „Член“/„Став“
+function normCite(inner) {
+  return inner.split(",").map((part) => {
+    const p = part.trim();
+    const num = p.replace(/^\S+\s*/, "");
+    if (/^[SСsс][tт][aа][vв]\S*/.test(p)) return " " + (/[–\-,]/.test(num) ? "Ставови " : "Став ") + num;
+    if (/^[ČCЧčcч][lл][eеaа][nн]\S*/i.test(p) || /^(Neni|Article|Art\.?)$/i.test(p.split(/\s+/)[0])) return " Член " + num;
+    return (part === inner.split(",")[0] ? "" : " ") + p;
+  }).join(",").trim();
+}
+const lawName = (short, title) => LAW_NAMES[short] ? pick(LAW_NAMES[short]) : (title || short || "");
+function renderGlossary() {
+  $("gloss-list").innerHTML = GLOSSARY.map((g) =>
+    '<div class="bg-paper/60 rounded-xl p-3"><dt class="font-bold text-forest text-sm">' + esc(pick(g.term)) + "</dt>" +
+    '<dd class="text-sm text-ink/80 mt-1 leading-relaxed">' + esc(pick(g.def)) + "</dd>" +
+    '<dd class="text-[11px] text-ink/50 mt-1.5">' + esc(t("gloss_source")) + ": " + esc(localizeLoc(g.src)) + " — " + esc(pick(LAW_NAMES["ЗКН"])) + "</dd></div>"
+  ).join("");
+}
+let EXAMPLES = EXAMPLES_BY_LANG[LANG];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -215,8 +552,8 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = await res.json(); } catch (e) {}
   if (!res.ok) {
-    let msg = (data && data.detail) || "Настана грешка (" + res.status + ").";
-    if (Array.isArray(msg)) msg = "Внесете најмалку 3 карактери.";
+    let msg = (data && data.detail) || t("err_generic") + " (" + res.status + ").";
+    if (Array.isArray(msg)) msg = t("min3");
     throw new Error(msg);
   }
   return data;
@@ -239,8 +576,12 @@ function renderRich(text) {
   // безбедно: прво escape, потоа **bold** и [цитати]
   const inline = (s) => esc(s)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+?)\]/g, (m, inner) =>
-      '<button type="button" class="cite hover:ring-2 hover:ring-lime" data-cite="' + inner + '" title="Прикажи го изворот">' + inner + "</button>");
+    .replace(/\[([^\]]+?)\]/g, (m, raw) => {
+      const inner = normCite(raw);
+      const short = inner.split(",")[0].trim();
+      const tip = (LAW_NAMES[short] ? pick(LAW_NAMES[short]) + " — " : "") + t("show_src");
+      return '<button type="button" class="cite hover:ring-2 hover:ring-lime" data-cite="' + inner + '" title="' + esc(tip) + '">' + localizeLoc(inner) + "</button>";
+    });
   const lines = text.split("\n");
   let html = "", list = false;
   for (const raw of lines) {
@@ -259,16 +600,18 @@ function renderRich(text) {
 }
 
 function locLabel(s) {
-  return [s.article, s.paragraph].filter(Boolean).join(", ") + (s.page ? " · стр. " + s.page : "");
+  return [s.article, s.paragraph].filter(Boolean).join(", ") + (s.page ? " · " + t("page") + " " + s.page : "");
 }
 
-const citeKey = (short, article) => (short + "|" + article).replace(/\s+/g, " ").trim().toLowerCase();
+// „Article 142“ / „Neni 142“ (ако моделот го преведе цитатот) = „Член 142“
+const citeKey = (short, article) => (short + "|" + String(article).replace(/^\s*(article|art\.?|neni|nenin)\s+/i, "Член "))
+  .replace(/\s+/g, " ").trim().toLowerCase();
 
 function sourceCard(s, query, open) {
   const pdf = s.file
     ? `<a href="/api/file?path=${encodeURIComponent(s.file)}${s.page ? "#page=" + s.page : ""}" target="_blank" rel="noopener"
           class="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline mt-3">
-         Отвори оригинал${s.page ? " (стр. " + s.page + ")" : ""} ↗</a>`
+         ${t("open_orig")}${s.page ? " (" + t("page") + " " + s.page + ")" : ""} ↗</a>`
     : "";
   return `
   <details class="src-card bg-white rounded-xl border border-black/5 shadow-sm transition-shadow" data-key="${esc(citeKey(s.short || s.title, s.article))}" ${open ? "open" : ""}>
@@ -276,11 +619,11 @@ function sourceCard(s, query, open) {
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2">
           <span class="shrink-0 text-[11px] font-bold bg-forest text-lime rounded px-1.5 py-0.5">${esc(s.short || "")}</span>
-          <span class="text-sm font-bold text-forest leading-snug">${esc(s.article)}${s.article_title ? " — " + esc(s.article_title) : ""}</span>
+          <span class="text-sm font-bold text-forest leading-snug">${esc(localizeLoc(s.article))}${s.article_title ? " — " + esc(s.article_title) : ""}</span>
         </div>
-        <div class="text-xs text-ink/60 mt-1">${esc(s.title)}${s.paragraph ? " · " + esc(s.paragraph) : ""}${s.page ? " · стр. " + s.page : ""}</div>
+        <div class="text-xs text-ink/60 mt-1">${esc(LANG === "mk" ? s.title : lawName(s.short, s.title))}${s.paragraph ? " · " + esc(localizeLoc(s.paragraph)) : ""}${s.page ? " · " + t("page") + " " + s.page : ""}</div>
       </div>
-      <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1">${s.score}%</span>
+      <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1" title="${esc(t("score_title"))}">${s.score}%</span>
       <svg class="chev shrink-0 mt-1 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
     </summary>
     <div class="px-4 pb-4">
@@ -298,7 +641,7 @@ document.addEventListener("click", (e) => {
   const parts = b.dataset.cite.split(",").map((x) => x.trim());
   const key = citeKey(parts[0] || "", parts[1] || "");
   const card = [...document.querySelectorAll("#sources .src-card")].find((c) => c.dataset.key === key);
-  if (!card) { b.title = "Овој цитат не е меѓу прикажаните извори"; b.classList.add("opacity-60"); return; }
+  if (!card) { b.title = t("cite_missing"); b.classList.add("opacity-60"); return; }
   card.open = true;
   card.scrollIntoView({ behavior: "smooth", block: "center" });
   card.classList.add("ring-4", "ring-lime");
@@ -342,12 +685,12 @@ function makeChips(container, onPick) {
 let lastAnswer = "";
 async function runSearch(q) {
   q = q.trim();
-  if (q.length < 3) { showError("Внесете најмалку 3 карактери."); return; }
+  if (q.length < 3) { showError(t("min3")); return; }
   $("q").value = q;
   showError("");
   $("results").classList.add("hidden");
   $("understood").classList.add("hidden");
-  setLoading(true, "Го разбирам прашањето и барам низ законите…");
+  setLoading(true, t("searching"));
   $("search-btn").disabled = true;
   stopSpeaking();
   $("speak-btn").classList.add("hidden"); $("speak-btn").classList.remove("flex");
@@ -357,11 +700,11 @@ async function runSearch(q) {
   const ans = $("answer");
   try {
     const res = await fetch("/api/search/stream", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, lang: LANG }),
     });
     if (!res.ok) {
       let d = null; try { d = await res.json(); } catch (e) {}
-      throw new Error(Array.isArray(d && d.detail) ? "Внесете најмалку 3 карактери." : (d && d.detail) || "Грешка (" + res.status + ").");
+      throw new Error(Array.isArray(d && d.detail) ? t("min3") : (d && d.detail) || t("err") + " (" + res.status + ").");
     }
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -380,10 +723,12 @@ async function runSearch(q) {
         if (ev.type === "sources") {
           setLoading(false);
           showUnderstood(ev.rewrite);
+          // прашање на албански/англиски -> означувај ги македонските правни поими од преформулацијата
+          const hq = LANG === "mk" ? q : (ev.rewrite || q);
           $("sources").innerHTML = ev.sources.length
-            ? ev.sources.map((s, i) => sourceCard(s, q, i === 0)).join("")
-            : '<p class="text-sm text-ink/60">Нема индексирани документи. Додадете документи преку Админ панелот.</p>';
-          ans.innerHTML = '<div class="flex items-center gap-2 text-ink/60"><div class="spin"></div>Го пишувам одговорот од пронајдените членови…</div>';
+            ? ev.sources.map((s, i) => sourceCard(s, hq, i === 0)).join("")
+            : '<p class="text-sm text-ink/60">' + esc(t("no_docs_admin")) + "</p>";
+          ans.innerHTML = '<div class="flex items-center gap-2 text-ink/60"><div class="spin"></div>' + esc(t("writing")) + "</div>";
           $("results").classList.remove("hidden");
         } else if (ev.type === "delta") {
           answer += ev.text;
@@ -396,7 +741,7 @@ async function runSearch(q) {
           }
           lastAnswer = answer;
           if (!ev.error) { $("speak-btn").classList.remove("hidden"); $("speak-btn").classList.add("flex"); prefetchSpeech(); }
-          $("status-bar").textContent = "Одговорено за " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (ev.cached ? " (од кеш)" : "");
+          $("status-bar").textContent = t("answered") + " " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (ev.cached ? t("from_cache") : "");
         }
       }
     }
@@ -418,7 +763,7 @@ function micUI(state) { // idle | rec | busy
   b.classList.toggle("opacity-50", state === "busy");
   $("mic-icon").classList.toggle("hidden", state === "rec");
   $("stop-icon").classList.toggle("hidden", state !== "rec");
-  b.title = state === "rec" ? "Кликнете за крај на снимањето" : "Прашајте со глас (микрофон)";
+  b.title = state === "rec" ? t("mic_stop_title") : t("mic_title");
 }
 async function toWav16k(blob) {
   // снимката (webm/ogg/mp4) -> 16 kHz моно WAV: формат што Whisper сигурно го прифаќа
@@ -439,11 +784,11 @@ async function toWav16k(blob) {
   return new Blob([buf], { type: "audio/wav" });
 }
 async function startRec() {
-  if (!navigator.mediaDevices || !window.MediaRecorder) { showError("Овој прелистувач не поддржува снимање од микрофон."); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { showError(t("mic_unsupported")); return; }
   try {
     recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
-    showError("Немате дозвола за микрофонот. Дозволете пристап во прелистувачот и обидете се повторно."); return;
+    showError(t("mic_denied")); return;
   }
   stopSpeaking();
   showError("");
@@ -453,7 +798,7 @@ async function startRec() {
   rec.onstop = sendRec;
   rec.start();
   micUI("rec");
-  $("status-bar").textContent = "🎙 Слушам… кажете го прашањето (снимањето запира само кога ќе замолкнете).";
+  $("status-bar").textContent = t("listening");
   recTimer = setTimeout(stopRec, 60000); // максимум 1 мин
   watchSilence(recStream);
 }
@@ -497,23 +842,23 @@ async function sendRec() {
   if (recNoSpeech) {
     recNoSpeech = false;
     micUI("idle"); $("status-bar").textContent = "";
-    showError("Не слушнав ништо. Кликнете на микрофонот и кажете го прашањето.");
+    showError(t("no_speech"));
     return;
   }
   micUI("busy");
-  $("status-bar").textContent = "Го препознавам говорот…";
+  $("status-bar").textContent = t("recognizing");
   try {
     const raw = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
-    if (raw.size < 1000) throw new Error("Снимката е премногу кратка.");
+    if (raw.size < 1000) throw new Error(t("rec_short"));
     let file, name;
     try { file = await toWav16k(raw); name = "question.wav"; }
     catch (e) { file = raw; name = "question." + ((raw.type.split("/")[1] || "webm").split(";")[0]); }
-    const fd = new FormData(); fd.append("audio", file, name);
+    const fd = new FormData(); fd.append("audio", file, name); fd.append("lang", LANG);
     const res = await fetch("/api/transcribe", { method: "POST", body: fd });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(d.detail || "Грешка (" + res.status + ").");
+    if (!res.ok) throw new Error(d.detail || t("err") + " (" + res.status + ").");
     const text = (d.text || "").trim();
-    if (text.length < 3) throw new Error("Не го разбрав прашањето. Обидете се повторно, погласно и поблиску до микрофонот.");
+    if (text.length < 3) throw new Error(t("not_understood"));
     $("status-bar").textContent = "";
     micUI("idle");
     runSearch(text);
@@ -535,8 +880,9 @@ function loadVoices() {
     speechSynthesis.addEventListener("voiceschanged", () => { clearTimeout(t); resolve(speechSynthesis.getVoices()); }, { once: true });
   });
 }
+const VOICE_PREFS = { mk: ["mk", "bg", "sr", "ru", "uk", "hr", "bs", "sl"], sq: ["sq"], en: ["en"] };
 function pickVoice(vs) {
-  for (const pref of ["mk", "bg", "sr", "ru", "uk", "hr", "bs", "sl"]) {
+  for (const pref of VOICE_PREFS[LANG] || VOICE_PREFS.mk) {
     const m = vs.filter((x) => x.lang.toLowerCase().replace("_", "-").startsWith(pref));
     const v = m.find((x) => /natural|online/i.test(x.name)) || m.find((x) => /google/i.test(x.name)) || m[0];
     if (v) return v;
@@ -550,7 +896,7 @@ let speakQueue = [], speakKeepAlive = null; // референци -> Chrome не
 let speakBusy = false, speakSession = 0;
 function speakLabel(on) {
   if (!on) speakBusy = false;
-  $("speak-label").textContent = on ? "Стоп" : "Слушни";
+  $("speak-label").textContent = on ? t("stop") : t("speak");
 }
 function stopSpeaking() {
   speakSession++;
@@ -586,12 +932,13 @@ let ttsAudio = null, ttsPlayDone = null;
 const ttsCache = new Map(); // текст на сегмент -> Promise<objectURL>
 const TTS_AHEAD = 2;        // колку сегменти однапред да се вчитуваат
 function fetchTTS(text) {
-  if (ttsCache.has(text)) return ttsCache.get(text);
-  const p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
+  const lang = LANG, key = lang + "\u0000" + text;
+  if (ttsCache.has(key)) return ttsCache.get(key);
+  const p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang }) })
     .then((r) => { if (!r.ok) throw new Error("TTS " + r.status); return r.blob(); })
     .then((b) => URL.createObjectURL(b));
-  p.catch(() => ttsCache.delete(text)); // грешка -> следниот обид повторно бара
-  ttsCache.set(text, p);
+  p.catch(() => ttsCache.delete(key)); // грешка -> следниот обид повторно бара
+  ttsCache.set(key, p);
   return p;
 }
 function clearTTSCache() {
@@ -631,7 +978,7 @@ function playUrl(a, url) {
   return new Promise((resolve, reject) => {
     ttsPlayDone = resolve;
     a.onended = () => { ttsPlayDone = null; resolve(); };
-    a.onerror = () => { ttsPlayDone = null; reject(new Error("Аудиото не може да се пушти.")); };
+    a.onerror = () => { ttsPlayDone = null; reject(new Error(t("audio_fail"))); };
     a.src = url;
     a.play().catch((e) => { ttsPlayDone = null; reject(e); });
   });
@@ -644,7 +991,7 @@ async function speakAnswer() {
   showError("");
   speakBusy = true;
   const session = ++speakSession;
-  $("speak-label").textContent = "Се вчитува… (стоп)";
+  $("speak-label").textContent = t("speak_loading");
   const a = new Audio(); // еден елемент за сите сегменти (Safari/iOS го дозволуваат по првиот клик)
   ttsAudio = a;
   let i = 0;
@@ -664,20 +1011,20 @@ async function speakAnswer() {
     if (session !== speakSession) return;
     ttsAudio = null;
     console.warn("[LexMK] серверски глас не успеа, пробувам прелистувач:", e);
-    if (e && e.name === "NotAllowedError") { speakLabel(false); showError("Прелистувачот го блокираше звукот — кликнете „Слушни“ повторно."); return; }
+    if (e && e.name === "NotAllowedError") { speakLabel(false); showError(t("tts_blocked")); return; }
     const rest = segs.slice(i).join(" "); // продолжи од сегментот што не успеа
-    browserSpeak(rest, session).catch(() => { speakLabel(false); showError("Читањето на глас не успеа (" + e.message + ")."); });
+    browserSpeak(rest, session).catch(() => { speakLabel(false); showError(t("tts_failed") + " (" + e.message + ")."); });
   }
 }
 // ---- резерва: глас од прелистувачот ----
 async function browserSpeak(clean, session = speakSession) {
-  if (!("speechSynthesis" in window)) { speakLabel(false); showError("Читањето на глас моментално не е достапно."); return; }
+  if (!("speechSynthesis" in window)) { speakLabel(false); showError(t("tts_unavail")); return; }
   speakLabel(true);
   const voice = pickVoice(await loadVoices());
   if (session !== speakSession) return; // стопирано додека се вчитуваа гласовите
   if (!voice) {
     speakLabel(false);
-    showError("Вашиот прелистувач нема глас за македонски (или сроден јазик). Отворете ја страницата во Microsoft Edge за читање на глас.");
+    showError(t("no_voice"));
     return;
   }
   speechSynthesis.cancel();
@@ -688,37 +1035,37 @@ async function browserSpeak(clean, session = speakSession) {
   });
   const last = speakQueue[speakQueue.length - 1];
   last.onend = () => stopSpeaking();
-  speakQueue.forEach((u) => { u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") showError("Читањето не успеа: " + e.error); stopSpeaking(); }; });
+  speakQueue.forEach((u) => { u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") showError(t("tts_failed") + ": " + e.error); stopSpeaking(); }; });
   // Chrome без причина паузира по ~15 s -> „разбуди“ го
   if (!voice.localService) speakKeepAlive = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
   let started = false;
   speakQueue[0].onstart = () => { started = true; };
   setTimeout(() => { if (session === speakSession) speakQueue.forEach((u) => speechSynthesis.speak(u)); }, 50); // по cancel() Chrome бара мал пауза
-  setTimeout(() => { if (session === speakSession && !started && speakQueue.length) { stopSpeaking(); showError("Читањето на глас не започна. Проверете дали серверот работи и обидете се повторно."); } }, 4000);
+  setTimeout(() => { if (session === speakSession && !started && speakQueue.length) { stopSpeaking(); showError(t("not_started")); } }, 4000);
 }
 $("speak-btn").addEventListener("click", speakAnswer);
 
 // ---------- Compare ----------
 async function runCompare(q) {
   q = q.trim();
-  if (q.length < 3) { showError("Внесете најмалку 3 карактери."); return; }
+  if (q.length < 3) { showError(t("min3")); return; }
   $("cq").value = q;
   showError("");
   $("cmp-results").classList.add("hidden");
-  setLoading(true, "Споредувам…");
+  setLoading(true, t("comparing"));
   try {
-    const d = await jsonPost("/api/compare", { query: q });
+    const d = await jsonPost("/api/compare", { query: q, lang: LANG });
     const kw = d.keyword;
-    $("kw-count").textContent = kw.count + " резултати";
+    $("kw-count").textContent = kw.count + " " + t("results");
     const missing = new Set(kw.missing_tokens);
     $("kw-tokens").innerHTML = kw.tokens.map((t) =>
       '<span class="text-xs rounded-full px-2 py-0.5 ' + (missing.has(t) ? "bg-red-100 text-red-800 line-through" : "bg-paper text-ink/70") + '">' + esc(t) + "</span>"
     ).join("");
     if (kw.count === 0) {
       $("kw-body").innerHTML =
-        '<div class="text-center py-6"><div class="text-5xl font-extrabold text-red-700">0 резултати</div>' +
-        '<p class="text-sm text-ink/70 mt-3">Ниту еден документ не ги содржи сите зборови дословно.' +
-        (kw.missing_tokens.length ? " Зборови што воопшто не постојат во базата: <strong>" + esc(kw.missing_tokens.join(", ")) + "</strong>." : "") +
+        '<div class="text-center py-6"><div class="text-5xl font-extrabold text-red-700">0 ' + esc(t("results")) + "</div>" +
+        '<p class="text-sm text-ink/70 mt-3">' + esc(t("zero_text")) +
+        (kw.missing_tokens.length ? " " + esc(t("missing_words")) + " <strong>" + esc(kw.missing_tokens.join(", ")) + "</strong>." : "") +
         "</p></div>";
     } else {
       $("kw-body").innerHTML = kw.results.map((r) =>
@@ -726,9 +1073,10 @@ async function runCompare(q) {
         '</div><p class="text-sm mt-1 whitespace-pre-line">' + highlight(r.text, q) + "</p></div>"
       ).join("");
     }
-    $("sem-count").textContent = d.semantic.length + " резултати";
-    $("sem-body").innerHTML = d.semantic.map((s, i) => sourceCard(s, q, i === 0)).join("") ||
-      '<p class="text-sm text-ink/60">Нема индексирани документи.</p>';
+    $("sem-count").textContent = d.semantic.length + " " + t("results");
+    const hq = LANG === "mk" ? q : (d.rewrite || q);
+    $("sem-body").innerHTML = d.semantic.map((s, i) => sourceCard(s, hq, i === 0)).join("") ||
+      '<p class="text-sm text-ink/60">' + esc(t("no_indexed")) + "</p>";
     $("cmp-results").classList.remove("hidden");
   } catch (e) {
     showError(e.message);
@@ -737,9 +1085,7 @@ async function runCompare(q) {
   }
 }
 $("cmp-form").addEventListener("submit", (e) => { e.preventDefault(); runCompare($("cq").value); });
-
-makeChips($("chips"), (t) => runSearch(t));
-makeChips($("cmp-chips"), (t) => runCompare(t));
+// примерите (chips) ги поставува applyLang() — на избраниот јазик
 
 // ---------- Admin drawer ----------
 function openAdmin() {
@@ -761,19 +1107,19 @@ async function refreshAdmin() {
   try {
     const h = await api("/api/health");
     $("admin-health").innerHTML =
-      "Делови во базата: <strong>" + h.chunks + "</strong> · Embeddings: " + esc(h.embedding) +
-      " · LLM: " + (h.llm_configured ? esc(h.llm_model) : '<span class="text-red-700 font-semibold">не е конфигуриран</span>') +
-      (h.admin_protected ? " · админ токен: потребен" : "");
+      esc(t("adm_chunks")) + " <strong>" + h.chunks + "</strong> · Embeddings: " + esc(h.embedding) +
+      " · LLM: " + (h.llm_configured ? esc(h.llm_model) : '<span class="text-red-700 font-semibold">' + esc(t("adm_not_conf")) + "</span>") +
+      (h.admin_protected ? " · " + esc(t("adm_token_req")) : "");
     const d = await api("/api/documents");
     $("doc-list").innerHTML = d.documents.length
       ? d.documents.map((x) =>
           '<li class="flex items-center justify-between gap-2 bg-paper rounded-lg px-3 py-2"><div class="min-w-0"><div class="font-semibold truncate">' +
-          esc(x.title) + '</div><div class="text-xs text-ink/60">' + x.chunks + ' делови · ' + esc(x.source) + '</div></div>' +
-          '<button data-id="' + esc(x.doc_id) + '" class="del text-xs text-red-700 font-semibold hover:underline">Избриши</button></li>'
+          esc(x.title) + '</div><div class="text-xs text-ink/60">' + x.chunks + " " + esc(t("adm_parts")) + " · " + esc(x.source) + '</div></div>' +
+          '<button data-id="' + esc(x.doc_id) + '" class="del text-xs text-red-700 font-semibold hover:underline">' + esc(t("adm_delete")) + "</button></li>"
         ).join("")
-      : '<li class="text-ink/60">Нема документи.</li>';
+      : '<li class="text-ink/60">' + esc(t("adm_no_docs")) + "</li>";
     document.querySelectorAll(".del").forEach((b) => b.addEventListener("click", async () => {
-      if (!confirm("Да се избрише документот од базата?")) return;
+      if (!confirm(t("adm_confirm_del"))) return;
       try { await api("/api/documents/" + b.dataset.id, { method: "DELETE" }); refreshAdmin(); }
       catch (e) { alert(e.message); }
     }));
@@ -784,7 +1130,7 @@ const fileInput = $("file-input");
 fileInput.addEventListener("change", () => {
   $("file-label").textContent = fileInput.files.length
     ? [...fileInput.files].map((f) => f.name).join(", ")
-    : "Кликнете или повлечете датотеки овде";
+    : t("adm_drop");
 });
 const dz = $("dropzone");
 ["dragover", "dragenter"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("border-sage"); }));
@@ -792,18 +1138,18 @@ const dz = $("dropzone");
 dz.addEventListener("drop", (e) => { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event("change")); });
 
 $("upload-btn").addEventListener("click", async () => {
-  if (!fileInput.files.length) { $("upload-status").innerHTML = '<span class="text-red-700">Изберете најмалку една датотека.</span>'; return; }
+  if (!fileInput.files.length) { $("upload-status").innerHTML = '<span class="text-red-700">' + esc(t("adm_pick_file")) + "</span>"; return; }
   const fd = new FormData();
   [...fileInput.files].forEach((f) => fd.append("files", f));
   if ($("doc-title").value.trim()) fd.append("title", $("doc-title").value.trim());
   $("upload-btn").disabled = true;
-  $("upload-status").innerHTML = '<div class="flex items-center gap-2"><div class="spin"></div>Индексирам (chunking + embeddings)…</div>';
+  $("upload-status").innerHTML = '<div class="flex items-center gap-2"><div class="spin"></div>' + esc(t("adm_indexing")) + "</div>";
   try {
     const d = await api("/api/upload", { method: "POST", body: fd });
     $("upload-status").innerHTML = d.results.map((r) => r.ok
-      ? '<div class="text-green-800">✓ ' + esc(r.title) + " — " + r.chunks + " делови</div>"
+      ? '<div class="text-green-800">✓ ' + esc(r.title) + " — " + r.chunks + " " + esc(t("adm_parts")) + "</div>"
       : '<div class="text-red-700">✗ ' + esc(r.file) + ": " + esc(r.error) + "</div>").join("");
-    fileInput.value = ""; $("doc-title").value = ""; $("file-label").textContent = "Кликнете или повлечете датотеки овде";
+    fileInput.value = ""; $("doc-title").value = ""; $("file-label").textContent = t("adm_drop");
     refreshAdmin();
   } catch (e) {
     $("upload-status").innerHTML = '<span class="text-red-700">' + esc(e.message) + "</span>";
@@ -817,11 +1163,86 @@ $("seed-btn").addEventListener("click", async () => {
   finally { $("seed-btn").disabled = false; }
 });
 
+// ---------- Јазик: примена и промена ----------
+let healthInfo = null;
+function showReadyStatus() {
+  if (healthInfo) $("status-bar").textContent = healthInfo.chunks + " " + t("status_chunks") + (healthInfo.llm_configured ? "" : " · " + t("llm_missing"));
+}
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.title = t("page_title");
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", t(el.dataset.i18nTitle));
+  });
+  document.querySelectorAll(".lang-btn").forEach((b) => {
+    const on = b.dataset.lang === LANG;
+    b.classList.toggle("bg-lime", on); b.classList.toggle("text-ink", on);
+    b.classList.toggle("text-white/80", !on);
+    b.setAttribute("aria-pressed", on);
+  });
+  $("sources-note").classList.toggle("hidden", !t("sources_note"));
+  updateThemeBtn();
+  renderGlossary();
+  EXAMPLES = EXAMPLES_BY_LANG[LANG];
+  makeChips($("chips"), (x) => runSearch(x));
+  makeChips($("cmp-chips"), (x) => runCompare(x));
+  $("loader-text").textContent = t("loader");
+  if (!(rec && rec.state === "recording") && !$("mic-btn").disabled) micUI("idle");
+  if (!speakBusy) speakLabel(false);
+}
+function setLang(lang) {
+  if (!LANGS.includes(lang) || lang === LANG) return;
+  stopSpeaking();
+  LANG = lang;
+  localStorage.setItem("lexmk_lang", lang);
+  applyLang();
+  showError("");
+  showReadyStatus();
+  // одговорот на екранот е на стариот јазик -> сокриј го (читањето на глас би бил погрешен јазик)
+  $("results").classList.add("hidden");
+  $("understood").classList.add("hidden");
+  $("cmp-results").classList.add("hidden");
+  lastAnswer = "";
+  clearTTSCache();
+}
+document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+
+// ---------- Темен / светол режим ----------
+// (темата веќе е применета во <head> пред цртањето; тука е само копчето)
+const isDark = () => document.documentElement.classList.contains("dark");
+function updateThemeBtn() {
+  const dark = isDark(), label = dark ? t("theme_light") : t("theme_dark"); // што ќе направи кликот
+  $("theme-btn").title = label;
+  $("theme-btn").setAttribute("aria-label", label);
+  $("theme-btn").setAttribute("aria-pressed", String(dark));
+  $("theme-moon").classList.toggle("hidden", dark);
+  $("theme-sun").classList.toggle("hidden", !dark);
+}
+function setTheme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  localStorage.setItem("lexmk_theme", dark ? "dark" : "light");
+  updateThemeBtn();
+}
+$("theme-btn").addEventListener("click", () => setTheme(!isDark()));
+// без зачуван избор -> следи ја системската поставка и ако се смени додека страницата е отворена
+const darkMQ = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+if (darkMQ && darkMQ.addEventListener) {
+  darkMQ.addEventListener("change", (e) => {
+    if (!localStorage.getItem("lexmk_theme")) { document.documentElement.classList.toggle("dark", e.matches); updateThemeBtn(); }
+  });
+}
+
 // ---------- Init ----------
 (async function init() {
+  const p0 = new URLSearchParams(location.search).get("lang"); // линк: /?lang=en
+  if (LANGS.includes(p0)) { LANG = p0; localStorage.setItem("lexmk_lang", p0); }
+  applyLang();
   try {
-    const h = await api("/api/health");
-    $("status-bar").textContent = h.chunks + " индексирани делови од закони и правилници" + (h.llm_configured ? "" : " · ⚠ LLM не е конфигуриран");
+    healthInfo = await api("/api/health");
+    showReadyStatus();
   } catch (e) {}
   // Линк за демо: /?q=прашање (и /?tab=cmp&q=... за споредба)
   const p = new URLSearchParams(location.search);

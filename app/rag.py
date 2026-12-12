@@ -9,21 +9,83 @@ from .config import settings
 from .embeddings import get_embeddings
 from .store import get_collection
 
-NOT_FOUND = "Во достапните документи не е пронајдена точна информација за ова прашање."
+# Јазици на одговорот (законите се на македонски; одговорот се пишува на избраниот јазик)
+LANGS = ("mk", "sq", "en")
+NOT_FOUND_BY_LANG = {
+    "mk": "Во достапните документи не е пронајдена точна информација за ова прашање.",
+    "sq": "Në dokumentet e disponueshme nuk u gjet informacion i saktë për këtë pyetje.",
+    "en": "No precise information on this question was found in the available documents.",
+}
+NOT_FOUND = NOT_FOUND_BY_LANG["mk"]
+_LANG_RULE = {
+    "mk": "1. Одговарај ИСКЛУЧИВО на македонски јазик.",
+    "sq": "1. Одговарај ИСКЛУЧИВО на АЛБАНСКИ јазик (shqip), иако контекстот е на македонски — преведи ги верно правилата. "
+          "Цитатите во загради остави ги ТОЧНО како во контекстот, на македонски (пр. [ЗКН, Член 142]). "
+          "Користи ја албанската правна терминологија од Северна Македонија (не од Албанија/Косово): "
+          "катастар на недвижности = „kadastër i patundshmërive“, недвижност = „patundshmëri“, имотен лист = „fletë-pronësi“, "
+          "катастарска парцела = „parcelë kadastrale“, катастарска општина = „komunë kadastrale“, запишување = „regjistrim“, "
+          "носител на право = „bartës i së drejtës“, стварни права = „të drejta sendore“, договор за подарок = „kontratë dhurimi“, "
+          "купопродажба = „shitblerje“, нотар = „noter“, овластен геодет = „gjeodet i autorizuar“, "
+          "неблагодарност = „mosmirënjohje“, дарувач = „dhurues“, даропримач = „pranues i dhuratës“, наследник = „trashëgimtar“, "
+          "Агенција за катастар на недвижности = „Agjencia për Kadastër të Patundshmërive“. "
+          "Не измислувај зборови: ако не си сигурен за термин, напиши го описно на албански. "
+          "Цитатите НИКОГАШ не ги преведувај и не ги транслитерирај — ниту една буква (пишува „Член“ и „Став“ на кирилица).",
+    "en": "1. Одговарај ИСКЛУЧИВО на АНГЛИСКИ јазик (English), иако контекстот е на македонски — преведи ги верно правилата. "
+          "Цитатите во загради остави ги ТОЧНО како во контекстот, на македонски (пр. [ЗКН, Член 142]). "
+          "Терминологија: катастар на недвижности = „real estate cadastre“, недвижност = „real estate“, имотен лист = „property certificate“, "
+          "катастарска парцела = „cadastral parcel“, катастарска општина = „cadastral municipality“, запишување = „registration“, "
+          "носител на право = „right holder“, стварни права = „real rights“, договор за подарок = „gift contract“, "
+          "купопродажба = „sale and purchase“, нотар = „notary“, овластен геодет = „authorised surveyor“, "
+          "неблагодарност = „ingratitude“, дарувач = „donor“, даропримач = „recipient of the gift“, наследник = „heir“, "
+          "Агенција за катастар на недвижности = „Agency for Real Estate Cadastre“. "
+          "Цитатите НИКОГАШ не ги преведувај и не ги транслитерирај — ниту една буква (пишува „Член“ и „Став“ на кирилица).",
+}
+_POLITE = {
+    "mk": "секогаш учтиво со „Вие“ (пр. „Треба да склучите…“)",
+    "sq": "секогаш учтиво со „Ju“ (пр. „Duhet të lidhni…“)",
+    "en": "учтиво, директно обраќање (пр. „You need to conclude…“)",
+}
+_ANSWER_IN = {
+    "mk": "",
+    # кратка листа на поими на крајот од пораката: моделот ја почитува подобро отколку листата во системската порака
+    "sq": "\n\n(Përgjigju në shqip. Përdor saktësisht këta terma: неблагодарност = mosmirënjohje; дарување/подарок = dhurim/dhuratë; "
+          "отповикување на подарок = revokimi i dhuratës; катастар = kadastër; имотен лист = fletë-pronësi; недвижност = patundshmëri; "
+          "запишување = regjistrim; купопродажба = shitblerje. Citimet në kllapa lëri në cirilicë, pa i ndryshuar.)",
+    "en": "\n\n(Answer in English. Keep the bracketed citations in Cyrillic exactly as given.)",
+}
 
-SYSTEM_PROMPT = f"""Ти си LexMK — правен асистент за закони, прописи и интерни правилници на Северна Македонија.
+
+def norm_lang(lang: Optional[str]) -> str:
+    return lang if lang in LANGS else "mk"
+
+
+def system_prompt(lang: str = "mk") -> str:
+    lang = norm_lang(lang)
+    return f"""Ти си LexMK — правен асистент за закони, прописи и интерни правилници на Северна Македонија.
 
 СТРОГИ ПРАВИЛА:
-1. Одговарај ИСКЛУЧИВО на македонски јазик.
+{_LANG_RULE[lang]}
 2. Користи САМО информации од дадениот КОНТЕКСТ (нумерирани извадоци). Никогаш не користи надворешно знаење и не измислувај правни правила, членови, рокови или износи.
 3. По секоја тврдња стави цитат во квадратни загради со КРАТКИОТ назив на документот од контекстот: [ЗКН, Член 142] или со став: [ЗОО, Член 556, Став 1]. Броевите на членови и ставови користи ги точно како во контекстот.
 4. Не претпоставувај околности што граѓанинот не ги кажал (пр. не претворај подарок во купопродажба). Ако контекстот покрива само дел од прашањето, одговори на тој дел и во последната реченица кажи што не е опфатено во достапните документи.
-5. Ако контекстот воопшто не е релевантен за прашањето, одговори ТОЧНО со една реченица: "{NOT_FOUND}" — без ништо повеќе.
+5. Ако контекстот воопшто не е релевантен за прашањето, одговори ТОЧНО со една реченица: "{NOT_FOUND_BY_LANG[lang]}" — без ништо повеќе.
 6. Форма: 1–2 реченици директен одговор, потоа најмногу 5 кратки чекори/услови (секој започнува со "- "). Вкупно до 170 зборови. Без наслови (#), без табели.
-7. Пишувај јасно, на разбирлив јазик за граѓани, секогаш учтиво со „Вие“ (пр. „Треба да склучите…“). Не давај лични мислења и не измислувај цитати."""
+7. Пишувај јасно, на разбирлив јазик за граѓани, {_POLITE[lang]}. Не давај лични мислења и не измислувај цитати."""
+
+
+SYSTEM_PROMPT = system_prompt("mk")
+
+
+def _is_not_found(answer: str) -> bool:
+    return any(s in answer for s in NOT_FOUND_BY_LANG.values())
 
 REWRITE_PROMPT = """Ти си експерт за македонското право (катастар, сопственост, недвижности).
-Граѓанинот прашува на секојдневен јазик. Преформулирај го прашањето со ПРАВНИ ТЕРМИНИ што би се појавиле во текстот на законот (пр. „пренос на право на сопственост“, „пријава за запишување“, „имотен лист“, „овластен геодет“, „укнижување“, „предбележување“, „катастарска култура“).
+Граѓанинот прашува на секојдневен јазик — може и на албански или англиски; преформулацијата и поимите СЕКОГАШ пиши ги на македонски.
+Албански/англиски поими -> македонски: fletë-pronësi / fletëpronësi / property certificate / title deed = имотен лист; kadastër / cadastre = катастар на недвижности;
+patundshmëri / real estate = недвижност; parcelë kadastrale / cadastral parcel = катастарска парцела; komunë kadastrale / cadastral municipality = катастарска општина;
+regjistrim / registration = запишување; dhuratë, dhurim / gift = подарок, договор за подарок; shitblerje / sale = купопродажба; trashëgimi / inheritance = наследување;
+bashkëpronësi / co-ownership = сосопственост; gjeodet / surveyor = овластен геодет; noter / notary = нотар; hipotekë / mortgage = хипотека.
+Преформулирај го прашањето со ПРАВНИ ТЕРМИНИ што би се појавиле во текстот на законот (пр. „пренос на право на сопственост“, „пријава за запишување“, „имотен лист“, „овластен геодет“, „укнижување“, „предбележување“, „катастарска култура“).
 Користи стандардна МАКЕДОНСКА правна терминологија како во законите (дар, дарувач, даропримач, запишување, сосопственост, нотарски акт) — не српски/хрватски зборови.
 НЕ додавај околности што граѓанинот не ги кажал (брак, наследство, спор...). Пиши кратко.
 Врати САМО една реченица со правна преформулација, па нов ред со 5-8 клучни правни поими одделени со запирка. Без наслови, без објаснувања."""
@@ -88,20 +150,26 @@ def chat_stream(messages: List[Dict], max_tokens: int = 1500) -> Iterator[str]:
 
 
 _STT_LOCK = threading.Lock()
-STT_PROMPT = "Прашање за закон, имот, катастар, сопственост, наследство, подарок, договор, нотар."
+STT_PROMPTS = {
+    "mk": "Прашање за закон, имот, катастар, сопственост, наследство, подарок, договор, нотар.",
+    "sq": "Pyetje për ligjin, pronën, kadastrin, pronësinë, trashëgiminë, dhuratën, kontratën, noterin.",
+    "en": "Question about the law, property, cadastre, ownership, inheritance, gift, contract, notary.",
+}
+STT_PROMPT = STT_PROMPTS["mk"]
 
 
-def transcribe(filename: str, data: bytes) -> str:
-    """Whisper: аудио (WAV од прелистувачот) -> текст на македонски. Сериски + retry на 429."""
+def transcribe(filename: str, data: bytes, lang: Optional[str] = None) -> str:
+    """Whisper: аудио (WAV од прелистувачот) -> текст на избраниот јазик. Сериски + retry на 429."""
     from openai import RateLimitError
 
+    stt_lang = norm_lang(lang) if lang else (settings.stt_language or "mk")
     last_exc: Optional[Exception] = None
     for attempt in range(4):
         with _STT_LOCK:
             try:
                 res = _client().audio.transcriptions.create(
                     model=settings.stt_model, file=(filename or "audio.wav", data),
-                    language=settings.stt_language or None, prompt=STT_PROMPT,
+                    language=stt_lang or None, prompt=STT_PROMPTS.get(stt_lang, STT_PROMPT),
                 )
                 return (res.text or "").strip()
             except RateLimitError as exc:
@@ -240,16 +308,18 @@ def _build_context(sources: List[Dict]) -> str:
     return "\n\n".join(blocks)
 
 
-def _answer_messages(query: str, sources: List[Dict]) -> List[Dict]:
+def _answer_messages(query: str, sources: List[Dict], lang: str = "mk") -> List[Dict]:
+    lang = norm_lang(lang)
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"КОНТЕКСТ:\n{_build_context(sources)}\n\nПРАШАЊЕ: {query}"},
+        {"role": "system", "content": system_prompt(lang)},
+        {"role": "user", "content": f"КОНТЕКСТ:\n{_build_context(sources)}\n\nПРАШАЊЕ: {query}{_ANSWER_IN[lang]}"},
     ]
 
 
-def generate_answer(query: str, sources: List[Dict]) -> Dict:
+def generate_answer(query: str, sources: List[Dict], lang: str = "mk") -> Dict:
+    lang = norm_lang(lang)
     if not sources:
-        return {"answer": NOT_FOUND, "not_found": True, "error": False}
+        return {"answer": NOT_FOUND_BY_LANG[lang], "not_found": True, "error": False}
     if not settings.openai_api_key:
         return {
             "answer": "LLM не е конфигуриран (недостасува OPENAI_API_KEY во .env). "
@@ -258,27 +328,27 @@ def generate_answer(query: str, sources: List[Dict]) -> Dict:
             "error": True,
         }
     try:
-        answer = chat(_answer_messages(query, sources), max_tokens=1500)
+        answer = chat(_answer_messages(query, sources, lang), max_tokens=1500)
     except Exception as exc:  # мрежна/API грешка
         return {
             "answer": f"Грешка при генерирање на одговор: {exc}. Подолу се прикажани релевантните извори.",
             "not_found": False,
             "error": True,
         }
-    return {"answer": answer, "not_found": NOT_FOUND in answer, "error": False}
+    return {"answer": answer, "not_found": _is_not_found(answer), "error": False}
 
 
 @lru_cache(maxsize=128)
-def _answer_cached(query: str) -> Dict:
+def _answer_cached(query: str, lang: str = "mk") -> Dict:
     found = search(query)
-    result = generate_answer(query, found["sources"])
+    result = generate_answer(query, found["sources"], lang)
     result.update(found)
     result["query"] = query
     return result
 
 
-def answer_question(query: str) -> Dict:
-    result = dict(_answer_cached(query))
+def answer_question(query: str, lang: str = "mk") -> Dict:
+    result = dict(_answer_cached(query, norm_lang(lang)))
     if result.get("error"):  # не кеширај грешки
         _answer_cached.cache_clear()
     return result
@@ -288,10 +358,12 @@ def answer_question(query: str) -> Dict:
 _STREAM_CACHE: Dict[str, Dict] = {}
 
 
-def answer_stream(query: str) -> Iterator[Dict]:
+def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
     """Настани: {type: sources, rewrite, sources} -> {type: delta, text}* -> {type: done, not_found, error}."""
-    if query in _STREAM_CACHE:
-        cached = _STREAM_CACHE[query]
+    lang = norm_lang(lang)
+    cache_key = f"{lang}\x00{query}"
+    if cache_key in _STREAM_CACHE:
+        cached = _STREAM_CACHE[cache_key]
         yield {"type": "sources", "rewrite": cached["rewrite"], "sources": cached["sources"]}
         # и кешираните одговори се „пишуваат“ постепено, како живиот стрим
         for piece in re.findall(r"\S+\s*", cached["answer"]):
@@ -304,14 +376,14 @@ def answer_stream(query: str) -> Iterator[Dict]:
     yield {"type": "sources", **found}
     sources = found["sources"]
     if not sources or not settings.openai_api_key:
-        res = generate_answer(query, sources)
+        res = generate_answer(query, sources, lang)
         yield {"type": "delta", "text": res["answer"]}
         yield {"type": "done", "not_found": res["not_found"], "error": res["error"]}
         return
 
     parts: List[str] = []
     try:
-        for piece in chat_stream(_answer_messages(query, sources)):
+        for piece in chat_stream(_answer_messages(query, sources, lang)):
             parts.append(piece)
             yield {"type": "delta", "text": piece}
     except Exception as exc:
@@ -319,8 +391,8 @@ def answer_stream(query: str) -> Iterator[Dict]:
         yield {"type": "done", "not_found": False, "error": True}
         return
     answer = "".join(parts).strip()
-    not_found = NOT_FOUND in answer
+    not_found = _is_not_found(answer)
     if len(_STREAM_CACHE) > 200:
         _STREAM_CACHE.clear()
-    _STREAM_CACHE[query] = {**found, "answer": answer, "not_found": not_found}
+    _STREAM_CACHE[cache_key] = {**found, "answer": answer, "not_found": not_found}
     yield {"type": "done", "not_found": not_found, "error": False}

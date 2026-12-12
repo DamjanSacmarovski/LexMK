@@ -72,6 +72,7 @@ def require_admin(x_admin_token: Optional[str] = Header(default=None)) -> None:
 
 class QueryIn(BaseModel):
     query: str = Field(min_length=3, max_length=500)
+    lang: str = "mk"  # јазик на одговорот: mk | sq | en
 
 
 @app.get("/api/health")
@@ -91,7 +92,7 @@ def health():
 @app.post("/api/search")
 def search(body: QueryIn):
     try:
-        return answer_question(body.query.strip())
+        return answer_question(body.query.strip(), body.lang)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Грешка при пребарување: {exc}")
 
@@ -104,7 +105,7 @@ def search_stream(body: QueryIn):
         # 2 KB коментар-полнење: ги „пробива“ баферите на reverse proxy/прелистувач -> токените стигнуваат веднаш
         yield ":" + " " * 2048 + "\n\n"
         try:
-            for ev in answer_stream(body.query.strip()):
+            for ev in answer_stream(body.query.strip(), body.lang):
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': f'Грешка при пребарување: {exc}'}, ensure_ascii=False)}\n\n"
@@ -116,7 +117,7 @@ def search_stream(body: QueryIn):
 
 
 @app.post("/api/transcribe")
-async def transcribe_audio(audio: UploadFile = File(...)):
+async def transcribe_audio(audio: UploadFile = File(...), lang: Optional[str] = Form(default=None)):
     """Микрофон: снимка од прелистувачот -> Whisper -> текст на прашањето."""
     if not settings.openai_api_key:
         raise HTTPException(status_code=503, detail="Говорот не е достапен (LLM API не е конфигуриран).")
@@ -126,7 +127,7 @@ async def transcribe_audio(audio: UploadFile = File(...)):
     if len(data) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Снимката е предолга (макс. ~5 мин).")
     try:
-        text = transcribe(audio.filename or "audio.wav", data)
+        text = transcribe(audio.filename or "audio.wav", data, lang)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Препознавањето говор не успеа: {exc}")
     return {"text": text}
@@ -134,22 +135,30 @@ async def transcribe_audio(audio: UploadFile = File(...)):
 
 class TTSIn(BaseModel):
     text: str = Field(min_length=1, max_length=50000)
+    lang: str = "mk"
 
 
 _TTS_CACHE: dict = {}
+# гласови по јазик (прв = главен, втор = резерва)
+TTS_VOICES = {
+    "sq": ("sq-AL-AnilaNeural", "sq-AL-IlirNeural"),
+    "en": ("en-US-JennyNeural", "en-GB-SoniaNeural"),
+}
 
 
 @app.post("/api/tts")
 async def tts(body: TTSIn):
-    """Копче „Слушни“: текст -> MP3 со македонски неврален глас (edge-tts). Работи во секој прелистувач."""
+    """Копче „Слушни“: текст -> MP3 со неврален глас на избраниот јазик (edge-tts). Работи во секој прелистувач."""
     import edge_tts
 
     text = body.text.strip()[:8000]  # многу долги одговори -> прочитај го почетокот наместо грешка
-    if text in _TTS_CACHE:
-        audio = _TTS_CACHE[text]
+    voices = TTS_VOICES.get(body.lang, (settings.tts_voice, settings.tts_fallback_voice))
+    key = (voices[0], text)
+    if key in _TTS_CACHE:
+        audio = _TTS_CACHE[key]
     else:
         audio, last_exc = b"", None
-        for voice in dict.fromkeys(v for v in (settings.tts_voice, settings.tts_fallback_voice) if v):
+        for voice in dict.fromkeys(v for v in voices if v):
             try:
                 audio = b""
                 async for chunk in edge_tts.Communicate(text, voice).stream():
@@ -163,7 +172,7 @@ async def tts(body: TTSIn):
             raise HTTPException(status_code=502, detail=f"Читањето на глас не успеа: {last_exc or 'нема аудио'}")
         if len(_TTS_CACHE) > 100:
             _TTS_CACHE.clear()
-        _TTS_CACHE[text] = audio
+        _TTS_CACHE[key] = audio
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
