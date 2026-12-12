@@ -6,14 +6,14 @@ from typing import List, Optional
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 import json
 
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import indexer
 from .config import BASE_DIR, settings
 from .keyword import keyword_search
-from .rag import answer_question, answer_stream, search as semantic_search
+from .rag import answer_question, answer_stream, search as semantic_search, transcribe
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 SOURCES_DIR = BASE_DIR / "sources"
@@ -113,6 +113,58 @@ def search_stream(body: QueryIn):
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",  # nginx: не баферирај
     })
+
+
+@app.post("/api/transcribe")
+async def transcribe_audio(audio: UploadFile = File(...)):
+    """Микрофон: снимка од прелистувачот -> Whisper -> текст на прашањето."""
+    if not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="Говорот не е достапен (LLM API не е конфигуриран).")
+    data = await audio.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Празна снимка.")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Снимката е предолга (макс. ~5 мин).")
+    try:
+        text = transcribe(audio.filename or "audio.wav", data)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Препознавањето говор не успеа: {exc}")
+    return {"text": text}
+
+
+class TTSIn(BaseModel):
+    text: str = Field(min_length=1, max_length=50000)
+
+
+_TTS_CACHE: dict = {}
+
+
+@app.post("/api/tts")
+async def tts(body: TTSIn):
+    """Копче „Слушни“: текст -> MP3 со македонски неврален глас (edge-tts). Работи во секој прелистувач."""
+    import edge_tts
+
+    text = body.text.strip()[:8000]  # многу долги одговори -> прочитај го почетокот наместо грешка
+    if text in _TTS_CACHE:
+        audio = _TTS_CACHE[text]
+    else:
+        audio, last_exc = b"", None
+        for voice in dict.fromkeys(v for v in (settings.tts_voice, settings.tts_fallback_voice) if v):
+            try:
+                audio = b""
+                async for chunk in edge_tts.Communicate(text, voice).stream():
+                    if chunk["type"] == "audio":
+                        audio += chunk["data"]
+                if audio:
+                    break
+            except Exception as exc:
+                last_exc = exc
+        if not audio:
+            raise HTTPException(status_code=502, detail=f"Читањето на глас не успеа: {last_exc or 'нема аудио'}")
+        if len(_TTS_CACHE) > 100:
+            _TTS_CACHE.clear()
+        _TTS_CACHE[text] = audio
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/compare")

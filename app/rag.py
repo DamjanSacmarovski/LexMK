@@ -87,6 +87,29 @@ def chat_stream(messages: List[Dict], max_tokens: int = 1500) -> Iterator[str]:
     raise RuntimeError("LLM е зафатен (429). Обидете се повторно.")
 
 
+_STT_LOCK = threading.Lock()
+STT_PROMPT = "Прашање за закон, имот, катастар, сопственост, наследство, подарок, договор, нотар."
+
+
+def transcribe(filename: str, data: bytes) -> str:
+    """Whisper: аудио (WAV од прелистувачот) -> текст на македонски. Сериски + retry на 429."""
+    from openai import RateLimitError
+
+    last_exc: Optional[Exception] = None
+    for attempt in range(4):
+        with _STT_LOCK:
+            try:
+                res = _client().audio.transcriptions.create(
+                    model=settings.stt_model, file=(filename or "audio.wav", data),
+                    language=settings.stt_language or None, prompt=STT_PROMPT,
+                )
+                return (res.text or "").strip()
+            except RateLimitError as exc:
+                last_exc = exc
+        time.sleep(1.0 + attempt)
+    raise last_exc  # type: ignore[misc]
+
+
 @lru_cache(maxsize=256)
 def expand_query(query: str) -> str:
     """Правна преформулација (за пребарување). При грешка враќа празно -> пребарува со оригиналот."""

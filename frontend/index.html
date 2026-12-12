@@ -27,6 +27,8 @@
   details > summary { list-style: none; cursor: pointer; }
   details > summary::-webkit-details-marker { display: none; }
   details[open] .chev { transform: rotate(180deg); }
+  .mic-rec { background: #dc2626 !important; color: #fff !important; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(220,38,38,.2); } }
   .tab-active { background: #A3D977; color: #1E2421; }
 </style>
 </head>
@@ -68,6 +70,11 @@
       <input id="q" type="text" autocomplete="off" maxlength="500"
              placeholder="Пр. Што ми треба за да го препишам имотот на син ми?"
              class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent" />
+      <button id="mic-btn" type="button" title="Прашајте со глас (микрофон)" aria-label="Прашајте со глас"
+              class="shrink-0 w-12 rounded-xl text-forest hover:bg-lime/40 flex items-center justify-center transition-colors">
+        <svg id="mic-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+        <svg id="stop-icon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
       <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl">Пребарај</button>
     </form>
 
@@ -87,6 +94,11 @@
         <div class="flex items-center gap-2 mb-3">
           <span class="w-2.5 h-2.5 rounded-full bg-sage"></span>
           <h2 class="font-bold text-forest">AI Одговор</h2>
+          <button id="speak-btn" type="button" title="Прочитај го одговорот гласно"
+                  class="hidden ml-auto text-sm font-semibold text-forest bg-paper hover:bg-lime/50 rounded-full px-3 py-1 items-center gap-1.5 transition-colors">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+            <span id="speak-label">Слушни</span>
+          </button>
         </div>
         <div id="answer" class="leading-relaxed space-y-3"></div>
         <p class="mt-5 pt-3 border-t text-xs text-ink/50">Одговорот е генериран исклучиво од пронајдените извадоци и не претставува правен совет. Проверете го изворот пред да постапите.</p>
@@ -327,6 +339,7 @@ function makeChips(container, onPick) {
 }
 
 // ---------- RAG search ----------
+let lastAnswer = "";
 async function runSearch(q) {
   q = q.trim();
   if (q.length < 3) { showError("Внесете најмалку 3 карактери."); return; }
@@ -336,6 +349,9 @@ async function runSearch(q) {
   $("understood").classList.add("hidden");
   setLoading(true, "Го разбирам прашањето и барам низ законите…");
   $("search-btn").disabled = true;
+  stopSpeaking();
+  $("speak-btn").classList.add("hidden"); $("speak-btn").classList.remove("flex");
+  lastAnswer = "";
   const t0 = performance.now();
   let answer = "";
   const ans = $("answer");
@@ -378,6 +394,8 @@ async function runSearch(q) {
           } else {
             ans.innerHTML = renderRich(answer);
           }
+          lastAnswer = answer;
+          if (!ev.error) { $("speak-btn").classList.remove("hidden"); $("speak-btn").classList.add("flex"); prefetchSpeech(); }
           $("status-bar").textContent = "Одговорено за " + ((performance.now() - t0) / 1000).toFixed(1) + " s" + (ev.cached ? " (од кеш)" : "");
         }
       }
@@ -390,6 +408,295 @@ async function runSearch(q) {
   }
 }
 $("search-form").addEventListener("submit", (e) => { e.preventDefault(); runSearch($("q").value); });
+
+// ---------- Глас: микрофон (Whisper) ----------
+let rec = null, recChunks = [], recStream = null, recTimer = null;
+function micUI(state) { // idle | rec | busy
+  const b = $("mic-btn");
+  b.classList.toggle("mic-rec", state === "rec");
+  b.disabled = state === "busy";
+  b.classList.toggle("opacity-50", state === "busy");
+  $("mic-icon").classList.toggle("hidden", state === "rec");
+  $("stop-icon").classList.toggle("hidden", state !== "rec");
+  b.title = state === "rec" ? "Кликнете за крај на снимањето" : "Прашајте со глас (микрофон)";
+}
+async function toWav16k(blob) {
+  // снимката (webm/ogg/mp4) -> 16 kHz моно WAV: формат што Whisper сигурно го прифаќа
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ac.decodeAudioData(await blob.arrayBuffer());
+  ac.close();
+  const rate = 16000;
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data");
+  v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return new Blob([buf], { type: "audio/wav" });
+}
+async function startRec() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) { showError("Овој прелистувач не поддржува снимање од микрофон."); return; }
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    showError("Немате дозвола за микрофонот. Дозволете пристап во прелистувачот и обидете се повторно."); return;
+  }
+  stopSpeaking();
+  showError("");
+  recChunks = [];
+  rec = new MediaRecorder(recStream);
+  rec.ondataavailable = (e) => { if (e.data.size) recChunks.push(e.data); };
+  rec.onstop = sendRec;
+  rec.start();
+  micUI("rec");
+  $("status-bar").textContent = "🎙 Слушам… кажете го прашањето (снимањето запира само кога ќе замолкнете).";
+  recTimer = setTimeout(stopRec, 60000); // максимум 1 мин
+  watchSilence(recStream);
+}
+// ---- автоматско запирање: детекција на тишина (Web Audio, гласност RMS) ----
+let vadCtx = null, vadTimer = null, recNoSpeech = false;
+const VAD = { silenceMs: 1500, noSpeechMs: 8000, calibrateMs: 400, minSpeechMs: 300 };
+function watchSilence(stream) {
+  try {
+    vadCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = vadCtx.createAnalyser(); an.fftSize = 1024;
+    vadCtx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const t0 = performance.now();
+    let noise = 0, nNoise = 0, speechMs = 0, lastLoud = 0, prev = t0;
+    recNoSpeech = false;
+    vadTimer = setInterval(() => {
+      const now = performance.now(), dt = now - prev; prev = now;
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      if (now - t0 < VAD.calibrateMs) { noise += rms; nNoise++; return; } // позадински шум
+      const thr = Math.max(0.012, (nNoise ? noise / nNoise : 0) * 2.5);
+      if (rms > thr) { speechMs += dt; lastLoud = now; }
+      const spoke = speechMs >= VAD.minSpeechMs;
+      if (spoke && now - lastLoud > VAD.silenceMs) stopRec();
+      else if (!spoke && now - t0 > VAD.noSpeechMs) { recNoSpeech = true; stopRec(); }
+    }, 100);
+  } catch (e) { console.warn("[LexMK] детекција на тишина не е достапна:", e); }
+}
+function stopWatchSilence() {
+  clearInterval(vadTimer); vadTimer = null;
+  if (vadCtx) { vadCtx.close().catch(() => {}); vadCtx = null; }
+}
+function stopRec() {
+  stopWatchSilence();
+  clearTimeout(recTimer);
+  if (rec && rec.state !== "inactive") rec.stop();
+  if (recStream) recStream.getTracks().forEach((t) => t.stop());
+}
+async function sendRec() {
+  if (recNoSpeech) {
+    recNoSpeech = false;
+    micUI("idle"); $("status-bar").textContent = "";
+    showError("Не слушнав ништо. Кликнете на микрофонот и кажете го прашањето.");
+    return;
+  }
+  micUI("busy");
+  $("status-bar").textContent = "Го препознавам говорот…";
+  try {
+    const raw = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
+    if (raw.size < 1000) throw new Error("Снимката е премногу кратка.");
+    let file, name;
+    try { file = await toWav16k(raw); name = "question.wav"; }
+    catch (e) { file = raw; name = "question." + ((raw.type.split("/")[1] || "webm").split(";")[0]); }
+    const fd = new FormData(); fd.append("audio", file, name);
+    const res = await fetch("/api/transcribe", { method: "POST", body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.detail || "Грешка (" + res.status + ").");
+    const text = (d.text || "").trim();
+    if (text.length < 3) throw new Error("Не го разбрав прашањето. Обидете се повторно, погласно и поблиску до микрофонот.");
+    $("status-bar").textContent = "";
+    micUI("idle");
+    runSearch(text);
+  } catch (e) {
+    $("status-bar").textContent = "";
+    showError(e.message);
+    micUI("idle");
+  }
+}
+$("mic-btn").addEventListener("click", () => (rec && rec.state === "recording" ? stopRec() : startRec()));
+
+// ---------- Глас: читање на одговорот (Web Speech API) ----------
+function loadVoices() {
+  // Chrome ја полни листата асинхроно -> почекај до 2 s
+  return new Promise((resolve) => {
+    const vs = speechSynthesis.getVoices();
+    if (vs.length) return resolve(vs);
+    const t = setTimeout(() => resolve(speechSynthesis.getVoices()), 2000);
+    speechSynthesis.addEventListener("voiceschanged", () => { clearTimeout(t); resolve(speechSynthesis.getVoices()); }, { once: true });
+  });
+}
+function pickVoice(vs) {
+  for (const pref of ["mk", "bg", "sr", "ru", "uk", "hr", "bs", "sl"]) {
+    const m = vs.filter((x) => x.lang.toLowerCase().replace("_", "-").startsWith(pref));
+    const v = m.find((x) => /natural|online/i.test(x.name)) || m.find((x) => /google/i.test(x.name)) || m[0];
+    if (v) return v;
+  }
+  return null;
+}
+if ("speechSynthesis" in window) loadVoices();
+let speakQueue = [], speakKeepAlive = null; // референци -> Chrome не ги „губи“ исказите
+// speakBusy: true од кликот на „Слушни“ до крајот/стоп (вклучително и вчитувањето);
+// speakSession: секое стопирање го зголемува -> задоцнети одговори не започнуваат звук
+let speakBusy = false, speakSession = 0;
+function speakLabel(on) {
+  if (!on) speakBusy = false;
+  $("speak-label").textContent = on ? "Стоп" : "Слушни";
+}
+function stopSpeaking() {
+  speakSession++;
+  speakBusy = false;
+  if (ttsAudio) { ttsAudio.onended = ttsAudio.onerror = null; ttsAudio.pause(); ttsAudio.removeAttribute("src"); ttsAudio.load(); ttsAudio = null; }
+  if (ttsPlayDone) { const f = ttsPlayDone; ttsPlayDone = null; f(); } // ослободи го циклусот на сегменти
+  speakQueue = [];
+  clearInterval(speakKeepAlive);
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if ($("speak-label")) speakLabel(false);
+}
+function splitForSpeech(text, max = 180) {
+  const out = [];
+  for (const sent of text.match(/[^.!?;]+[.!?;]*/g) || [text]) {
+    let cur = "";
+    for (const w of sent.trim().split(/\s+/)) {
+      if ((cur + " " + w).length > max && cur) { out.push(cur); cur = w; } else cur = cur ? cur + " " + w : w;
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+function cleanForSpeech(t) {
+  return (t || "")
+    .replace(/\[[^\]]*\]/g, "")       // цитати [ЗКН, Член 142]
+    .replace(/[*#_`>]/g, "")
+    .replace(/^\s*[-•]\s*/gm, "")
+    .replace(/\s+/g, " ").trim();
+}
+// ---- серверски глас (edge-tts, македонски): работи во секој прелистувач ----
+// Одговорот се дели на сегменти (пасуси); додека се чита еден, следните се вчитуваат.
+let ttsAudio = null, ttsPlayDone = null;
+const ttsCache = new Map(); // текст на сегмент -> Promise<objectURL>
+const TTS_AHEAD = 2;        // колку сегменти однапред да се вчитуваат
+function fetchTTS(text) {
+  if (ttsCache.has(text)) return ttsCache.get(text);
+  const p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
+    .then((r) => { if (!r.ok) throw new Error("TTS " + r.status); return r.blob(); })
+    .then((b) => URL.createObjectURL(b));
+  p.catch(() => ttsCache.delete(text)); // грешка -> следниот обид повторно бара
+  ttsCache.set(text, p);
+  return p;
+}
+function clearTTSCache() {
+  for (const p of ttsCache.values()) p.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  ttsCache.clear();
+}
+function packSentences(text, max) {
+  // спојува цели реченици во парчиња до max знаци (долга реченица -> по зборови)
+  const out = []; let cur = "";
+  for (const s of splitForSpeech(text, max)) {
+    if (cur && (cur + " " + s).length > max) { out.push(cur); cur = s; } else cur = cur ? cur + " " + s : s;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function segmentsForSpeech(raw) {
+  // пасуси/ставки од одговорот -> исчистени, мали споени, долги поделени по реченици
+  const paras = (raw || "").split(/\n+/).map(cleanForSpeech).filter((p) => /[\p{L}\d]/u.test(p));
+  const segs = []; let cur = "";
+  for (const p of paras) {
+    for (const piece of p.length > 450 ? packSentences(p, 400) : [p]) {
+      if (cur && (cur.length >= 120 || (cur + " " + piece).length > 450)) { segs.push(cur); cur = piece; }
+      else cur = cur ? cur + " " + piece : piece;
+    }
+  }
+  if (cur) segs.push(cur);
+  // првиот сегмент краток -> звукот започнува брзо
+  if (segs.length && segs[0].length > 180) segs.splice(0, 1, ...packSentences(segs[0], 160));
+  return segs;
+}
+function prefetchSpeech() {
+  clearTTSCache();
+  segmentsForSpeech(lastAnswer).slice(0, TTS_AHEAD).forEach((s) => fetchTTS(s).catch(() => {}));
+}
+function playUrl(a, url) {
+  // пушта еден сегмент; resolve на крај (или стоп), reject на грешка
+  return new Promise((resolve, reject) => {
+    ttsPlayDone = resolve;
+    a.onended = () => { ttsPlayDone = null; resolve(); };
+    a.onerror = () => { ttsPlayDone = null; reject(new Error("Аудиото не може да се пушти.")); };
+    a.src = url;
+    a.play().catch((e) => { ttsPlayDone = null; reject(e); });
+  });
+}
+async function speakAnswer() {
+  // втор клик (додека се вчитува ИЛИ додека зборува) = стоп
+  if (speakBusy || (ttsAudio && !ttsAudio.paused) || speakQueue.length || ("speechSynthesis" in window && speechSynthesis.speaking)) { stopSpeaking(); return; }
+  const segs = segmentsForSpeech(lastAnswer);
+  if (!segs.length) return;
+  showError("");
+  speakBusy = true;
+  const session = ++speakSession;
+  $("speak-label").textContent = "Се вчитува… (стоп)";
+  const a = new Audio(); // еден елемент за сите сегменти (Safari/iOS го дозволуваат по првиот клик)
+  ttsAudio = a;
+  let i = 0;
+  try {
+    for (; i < segs.length; i++) {
+      const cur = fetchTTS(segs[i]);
+      for (let j = i + 1; j <= i + TTS_AHEAD && j < segs.length; j++) fetchTTS(segs[j]).catch(() => {});
+      const url = await cur;
+      if (session !== speakSession) return; // стопирано додека се вчитуваше
+      if (i === 0) speakLabel(true);
+      await playUrl(a, url);
+      if (session !== speakSession) return;
+    }
+    ttsAudio = null;
+    speakLabel(false);
+  } catch (e) {
+    if (session !== speakSession) return;
+    ttsAudio = null;
+    console.warn("[LexMK] серверски глас не успеа, пробувам прелистувач:", e);
+    if (e && e.name === "NotAllowedError") { speakLabel(false); showError("Прелистувачот го блокираше звукот — кликнете „Слушни“ повторно."); return; }
+    const rest = segs.slice(i).join(" "); // продолжи од сегментот што не успеа
+    browserSpeak(rest, session).catch(() => { speakLabel(false); showError("Читањето на глас не успеа (" + e.message + ")."); });
+  }
+}
+// ---- резерва: глас од прелистувачот ----
+async function browserSpeak(clean, session = speakSession) {
+  if (!("speechSynthesis" in window)) { speakLabel(false); showError("Читањето на глас моментално не е достапно."); return; }
+  speakLabel(true);
+  const voice = pickVoice(await loadVoices());
+  if (session !== speakSession) return; // стопирано додека се вчитуваа гласовите
+  if (!voice) {
+    speakLabel(false);
+    showError("Вашиот прелистувач нема глас за македонски (или сроден јазик). Отворете ја страницата во Microsoft Edge за читање на глас.");
+    return;
+  }
+  speechSynthesis.cancel();
+  speakQueue = splitForSpeech(clean).map((p) => {
+    const u = new SpeechSynthesisUtterance(p);
+    u.voice = voice; u.lang = voice.lang; u.rate = 1.0;
+    return u;
+  });
+  const last = speakQueue[speakQueue.length - 1];
+  last.onend = () => stopSpeaking();
+  speakQueue.forEach((u) => { u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") showError("Читањето не успеа: " + e.error); stopSpeaking(); }; });
+  // Chrome без причина паузира по ~15 s -> „разбуди“ го
+  if (!voice.localService) speakKeepAlive = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
+  let started = false;
+  speakQueue[0].onstart = () => { started = true; };
+  setTimeout(() => { if (session === speakSession) speakQueue.forEach((u) => speechSynthesis.speak(u)); }, 50); // по cancel() Chrome бара мал пауза
+  setTimeout(() => { if (session === speakSession && !started && speakQueue.length) { stopSpeaking(); showError("Читањето на глас не започна. Проверете дали серверот работи и обидете се повторно."); } }, 4000);
+}
+$("speak-btn").addEventListener("click", speakAnswer);
 
 // ---------- Compare ----------
 async function runCompare(q) {

@@ -44,5 +44,13 @@ class Settings:
     warm_examples: bool = _bool("WARM_EXAMPLES", True)
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "25"))
 
+    # --- Говор во текст (микрофон) ---
+    stt_model: str = os.getenv("STT_MODEL", "whisper").strip()
+    stt_language: str = os.getenv("STT_LANGUAGE", "mk").strip()
+    # --- Текст во говор (копче „Слушни“): Microsoft Edge неврални гласови ---
+    tts_voice: str = os.getenv("TTS_VOICE", "mk-MK-MarijaNeural").strip()
+    # резервен глас: бугарскиот ја чита македонската кирилица разбирливо
+    tts_fallback_voice: str = os.getenv("TTS_FALLBACK_VOICE", "bg-BG-KalinaNeural").strip()
+
 
 settings = Settings()

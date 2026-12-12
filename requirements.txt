@@ -7,3 +7,4 @@ openai>=1.30
 pypdf>=4.0
 numpy>=1.26
 langchain-text-splitters>=0.2
+edge-tts>=7.0
