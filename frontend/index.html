@@ -428,7 +428,8 @@ const TR = {
   open_orig: ["Отвори оригинал", "Hap origjinalin", "Open original"],
   show_src: ["Прикажи го изворот", "Shfaq burimin", "Show the source"],
   cite_missing: ["Овој цитат не е меѓу прикажаните извори", "Ky citim nuk është ndër burimet e shfaqura", "This citation is not among the shown sources"],
-  mic_sq_unsupported: ["Гласовно прашање на албански работи само во Chrome или Edge. Напишете го прашањето.", "Pyetja me zë në shqip funksionon vetëm në Chrome ose Edge. Ju lutemi shkruani pyetjen.", "Voice questions in Albanian only work in Chrome or Edge. Please type your question."],
+  mic_sq_unsupported: ["Гласовно прашање на албански не работи во овој прелистувач (пр. Firefox). Отворете ја страницата во Google Chrome или напишете го прашањето.", "Pyetja me zë në shqip nuk funksionon në këtë shfletues (p.sh. Firefox). Hapeni faqen në Google Chrome ose shkruani pyetjen.", "Voice questions in Albanian don't work in this browser (e.g. Firefox). Open the page in Google Chrome or type your question."],
+  mic_sq_failed: ["Прелистувачот не го препозна говорот на албански. Пробајте во Google Chrome или напишете го прашањето.", "Shfletuesi nuk e njohu të folurit në shqip. Provoni në Google Chrome ose shkruani pyetjen.", "Your browser could not recognise Albanian speech. Try Google Chrome or type your question."],
   mic_unsupported: ["Овој прелистувач не поддржува снимање од микрофон.", "Ky shfletues nuk e mbështet regjistrimin nga mikrofoni.", "This browser does not support microphone recording."],
   mic_denied: ["Немате дозвола за микрофонот. Дозволете пристап во прелистувачот и обидете се повторно.", "Nuk keni leje për mikrofonin. Lejoni qasjen në shfletues dhe provoni përsëri.", "No microphone permission. Allow access in your browser and try again."],
   listening: ["🎙 Слушам… кажете го прашањето (снимањето запира само кога ќе замолкнете).", "🎙 Po dëgjoj… thoni pyetjen (regjistrimi ndalet vetë kur të heshtni).", "🎙 Listening… say your question (recording stops by itself when you go quiet)."],
@@ -806,7 +807,8 @@ async function startRec() {
 // ---- автоматско запирање: детекција на тишина (Web Audio, гласност RMS) ----
 let vadCtx = null, vadTimer = null, recNoSpeech = false;
 const VAD = { silenceMs: 1500, noSpeechMs: 8000, calibrateMs: 400, minSpeechMs: 300 };
-function watchSilence(stream) {
+function watchSilence(stream, onDone) { // onDone(noSpeech)
+  onDone = onDone || ((noSpeech) => { if (noSpeech) recNoSpeech = true; stopRec(); });
   try {
     vadCtx = new (window.AudioContext || window.webkitAudioContext)();
     const an = vadCtx.createAnalyser(); an.fftSize = 1024;
@@ -815,6 +817,7 @@ function watchSilence(stream) {
     const t0 = performance.now();
     let noise = 0, nNoise = 0, speechMs = 0, lastLoud = 0, prev = t0;
     recNoSpeech = false;
+    clearInterval(vadTimer);
     vadTimer = setInterval(() => {
       const now = performance.now(), dt = now - prev; prev = now;
       an.getFloatTimeDomainData(buf);
@@ -824,8 +827,8 @@ function watchSilence(stream) {
       const thr = Math.max(0.012, (nNoise ? noise / nNoise : 0) * 2.5);
       if (rms > thr) { speechMs += dt; lastLoud = now; }
       const spoke = speechMs >= VAD.minSpeechMs;
-      if (spoke && now - lastLoud > VAD.silenceMs) stopRec();
-      else if (!spoke && now - t0 > VAD.noSpeechMs) { recNoSpeech = true; stopRec(); }
+      if (spoke && now - lastLoud > VAD.silenceMs) { stopWatchSilence(); onDone(false); }
+      else if (!spoke && now - t0 > VAD.noSpeechMs) { stopWatchSilence(); onDone(true); }
     }, 100);
   } catch (e) { console.warn("[LexMK] детекција на тишина не е достапна:", e); }
 }
@@ -870,47 +873,72 @@ async function sendRec() {
   }
 }
 // ---- албански: Whisper на Везилка препознава само македонски -> препознавање во прелистувачот (Chrome/Edge) ----
-const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Firefox го има објектот, но препознавањето не работа (никогаш не враќа резултат) -> третирај како неподдржано
+const BrowserSR = /firefox|fxios/i.test(navigator.userAgent) ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+// sr = контролер на активното слушање: { stop(), cancel() }. Некои прелистувачи (особено Edge за албански)
+// никогаш не враќаат резултат ни „крај“ -> сопствена детекција на тишина + принудно завршување.
 let sr = null;
-function startBrowserSR() {
+async function startBrowserSR() {
   if (!BrowserSR) { showError(t("mic_sq_unsupported")); return; }
   stopSpeaking();
   showError("");
   const before = $("q").value;
-  let finalText = "", failed = false;
-  sr = new BrowserSR();
-  sr.lang = "sq-AL";
-  sr.interimResults = true;
-  sr.continuous = false; // запира само кога корисникот ќе замолкне
-  sr.maxAlternatives = 1;
-  sr.onresult = (e) => {
-    let interim = "";
-    finalText = "";
+  let finalText = "", interimText = "", errorCode = "", noSpeech = false, done = false;
+  let stream = null, watchdog = null, cap = null;
+  const r = new BrowserSR();
+  r.lang = "sq-AL";
+  r.interimResults = true;
+  r.continuous = false;
+  r.maxAlternatives = 1;
+  r.onresult = (e) => {
+    finalText = ""; interimText = "";
     for (let i = 0; i < e.results.length; i++) {
       if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-      else interim += e.results[i][0].transcript;
+      else interimText += e.results[i][0].transcript;
     }
-    $("q").value = (finalText + interim).trim();
+    $("q").value = (finalText + interimText).trim();
   };
-  sr.onerror = (e) => {
-    failed = true;
-    if (e.error === "aborted") return;
-    showError(e.error === "not-allowed" || e.error === "service-not-allowed" ? t("mic_denied")
-      : e.error === "no-speech" ? t("no_speech")
-      : t("not_understood") + " (" + e.error + ")");
-  };
-  sr.onend = () => {
-    sr = null;
+  r.onerror = (e) => { errorCode = e.error || "error"; console.warn("[LexMK] препознавање на говор:", e.error); };
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(watchdog); clearTimeout(cap);
+    stopWatchSilence();
+    if (stream) { stream.getTracks().forEach((tr) => tr.stop()); stream = null; }
+    if (sr === ctl) sr = null;
     micUI("idle");
     $("status-bar").textContent = "";
-    if (failed) { $("q").value = before; return; }
-    const text = (finalText || $("q").value).trim();
-    if (text.length < 3) { $("q").value = before; showError(t("no_speech")); return; }
-    runSearch(text);
+    if (errorCode === "aborted") { $("q").value = before; return; }
+    const text = (finalText + " " + interimText).replace(/\s+/g, " ").trim();
+    if (text.length >= 3) { runSearch(text); return; }
+    $("q").value = before;
+    if (errorCode === "not-allowed" || errorCode === "service-not-allowed") showError(t("mic_denied"));
+    else if (noSpeech || errorCode === "no-speech") showError(t("no_speech"));
+    else showError(t("mic_sq_failed"));
   };
-  try { sr.start(); } catch (e) { sr = null; showError(t("not_understood")); return; }
+  r.onend = finish;
+  const stopNow = (ns) => {
+    if (done) return;
+    noSpeech = !!ns;
+    try { r.stop(); } catch (e) {}
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => { try { r.abort(); } catch (e) {} finish(); }, 2500); // прелистувачот не одговара
+  };
+  const ctl = {
+    stop: () => stopNow(false),
+    cancel: () => { errorCode = "aborted"; try { r.abort(); } catch (e) {} finish(); },
+  };
+  sr = ctl;
+  try { r.start(); } catch (e) { sr = null; showError(t("mic_sq_failed")); return; }
   micUI("rec");
   $("status-bar").textContent = t("listening");
+  cap = setTimeout(() => stopNow(false), 30000); // најмногу 30 s
+  // сопствена детекција на тишина (иста како за македонски)
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (done) { stream.getTracks().forEach((tr) => tr.stop()); stream = null; }
+    else watchSilence(stream, stopNow);
+  } catch (e) { console.warn("[LexMK] детекција на тишина не е достапна:", e); }
 }
 $("mic-btn").addEventListener("click", () => {
   if (sr) { sr.stop(); return; }
@@ -1244,7 +1272,7 @@ function applyLang() {
 function setLang(lang) {
   if (!LANGS.includes(lang) || lang === LANG) return;
   stopSpeaking();
-  if (sr) sr.abort();
+  if (sr) sr.cancel();
   LANG = lang;
   localStorage.setItem("lexmk_lang", lang);
   applyLang();
