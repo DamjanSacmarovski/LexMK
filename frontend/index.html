@@ -144,13 +144,13 @@
     <form id="search-form" class="max-w-3xl mx-auto flex gap-2 bg-white rounded-2xl shadow-sm p-2 border border-black/5">
       <input id="q" type="text" autocomplete="off" maxlength="500" data-i18n-ph="q_ph"
              placeholder="Пр. Што ми треба за да го препишам имотот на син ми?"
-             class="flex-1 px-4 py-3 rounded-xl outline-none text-base bg-transparent" />
+             class="flex-1 min-w-0 w-full px-3 sm:px-4 py-3 rounded-xl outline-none text-base bg-transparent" />
       <button id="mic-btn" type="button" title="Прашајте со глас (микрофон)" aria-label="Прашајте со глас" data-i18n-title="mic_title"
               class="shrink-0 w-12 rounded-xl text-forest hover:bg-lime/40 flex items-center justify-center transition-colors">
         <svg id="mic-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
         <svg id="stop-icon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       </button>
-      <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-6 rounded-xl" data-i18n="search_btn">Пребарај</button>
+      <button id="search-btn" type="submit" class="bg-forest hover:bg-[#233229] text-white font-semibold px-4 sm:px-6 rounded-xl shrink-0" data-i18n="search_btn">Пребарај</button>
     </form>
 
     <div class="max-w-3xl mx-auto mt-4 text-center text-xs font-semibold text-ink/50" data-i18n="try_label">Пробајте некое од овие прашања:</div>
@@ -428,6 +428,7 @@ const TR = {
   open_orig: ["Отвори оригинал", "Hap origjinalin", "Open original"],
   show_src: ["Прикажи го изворот", "Shfaq burimin", "Show the source"],
   cite_missing: ["Овој цитат не е меѓу прикажаните извори", "Ky citim nuk është ndër burimet e shfaqura", "This citation is not among the shown sources"],
+  mic_sq_unsupported: ["Гласовно прашање на албански работи само во Chrome или Edge. Напишете го прашањето.", "Pyetja me zë në shqip funksionon vetëm në Chrome ose Edge. Ju lutemi shkruani pyetjen.", "Voice questions in Albanian only work in Chrome or Edge. Please type your question."],
   mic_unsupported: ["Овој прелистувач не поддржува снимање од микрофон.", "Ky shfletues nuk e mbështet regjistrimin nga mikrofoni.", "This browser does not support microphone recording."],
   mic_denied: ["Немате дозвола за микрофонот. Дозволете пристап во прелистувачот и обидете се повторно.", "Nuk keni leje për mikrofonin. Lejoni qasjen në shfletues dhe provoni përsëri.", "No microphone permission. Allow access in your browser and try again."],
   listening: ["🎙 Слушам… кажете го прашањето (снимањето запира само кога ќе замолкнете).", "🎙 Po dëgjoj… thoni pyetjen (regjistrimi ndalet vetë kur të heshtni).", "🎙 Listening… say your question (recording stops by itself when you go quiet)."],
@@ -868,7 +869,54 @@ async function sendRec() {
     micUI("idle");
   }
 }
-$("mic-btn").addEventListener("click", () => (rec && rec.state === "recording" ? stopRec() : startRec()));
+// ---- албански: Whisper на Везилка препознава само македонски -> препознавање во прелистувачот (Chrome/Edge) ----
+const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let sr = null;
+function startBrowserSR() {
+  if (!BrowserSR) { showError(t("mic_sq_unsupported")); return; }
+  stopSpeaking();
+  showError("");
+  const before = $("q").value;
+  let finalText = "", failed = false;
+  sr = new BrowserSR();
+  sr.lang = "sq-AL";
+  sr.interimResults = true;
+  sr.continuous = false; // запира само кога корисникот ќе замолкне
+  sr.maxAlternatives = 1;
+  sr.onresult = (e) => {
+    let interim = "";
+    finalText = "";
+    for (let i = 0; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+    $("q").value = (finalText + interim).trim();
+  };
+  sr.onerror = (e) => {
+    failed = true;
+    if (e.error === "aborted") return;
+    showError(e.error === "not-allowed" || e.error === "service-not-allowed" ? t("mic_denied")
+      : e.error === "no-speech" ? t("no_speech")
+      : t("not_understood") + " (" + e.error + ")");
+  };
+  sr.onend = () => {
+    sr = null;
+    micUI("idle");
+    $("status-bar").textContent = "";
+    if (failed) { $("q").value = before; return; }
+    const text = (finalText || $("q").value).trim();
+    if (text.length < 3) { $("q").value = before; showError(t("no_speech")); return; }
+    runSearch(text);
+  };
+  try { sr.start(); } catch (e) { sr = null; showError(t("not_understood")); return; }
+  micUI("rec");
+  $("status-bar").textContent = t("listening");
+}
+$("mic-btn").addEventListener("click", () => {
+  if (sr) { sr.stop(); return; }
+  if (rec && rec.state === "recording") { stopRec(); return; }
+  if (LANG === "sq") startBrowserSR(); else startRec();
+});
 
 // ---------- Глас: читање на одговорот (Web Speech API) ----------
 function loadVoices() {
@@ -1190,12 +1238,13 @@ function applyLang() {
   makeChips($("chips"), (x) => runSearch(x));
   makeChips($("cmp-chips"), (x) => runCompare(x));
   $("loader-text").textContent = t("loader");
-  if (!(rec && rec.state === "recording") && !$("mic-btn").disabled) micUI("idle");
+  if (!(rec && rec.state === "recording") && !sr && !$("mic-btn").disabled) micUI("idle");
   if (!speakBusy) speakLabel(false);
 }
 function setLang(lang) {
   if (!LANGS.includes(lang) || lang === LANG) return;
   stopSpeaking();
+  if (sr) sr.abort();
   LANG = lang;
   localStorage.setItem("lexmk_lang", lang);
   applyLang();

@@ -316,8 +316,37 @@ def _answer_messages(query: str, sources: List[Dict], lang: str = "mk") -> List[
     ]
 
 
+# Албански: моделот измислува правни зборови кога пишува директно на албански (пр. „përdobërgëzim“ за неблагодарност).
+# Затоа: одговор на македонски -> превод со задолжителна терминологија.
+TRANSLATE_SQ_PROMPT = """Ти си професионален правен преведувач од македонски на албански јазик како што се користи во Северна Македонија.
+Преведи го текстот ВЕРНО и природно на албански. Задолжителна терминологија (користи ТОЧНО вака):
+неблагодарност = mosmirënjohje; дарување = dhurim; подарок/дар = dhuratë; договор за дарување/подарок = kontratë dhurimi;
+отповикување на подарокот = revokimi i dhuratës; дарувач = dhurues; даропримач = pranues i dhuratës; наследник = trashëgimtar;
+наследство = trashëgimi; сопственост = pronësi; сосопственост = bashkëpronësi; стварни права = të drejta sendore;
+недвижност = patundshmëri; катастар на недвижности = kadastër i patundshmërive; имотен лист = fletë-pronësi;
+катастарска парцела = parcelë kadastrale; катастарска општина = komunë kadastrale; запишување = regjistrim;
+носител на право = bartës i së drejtës; купопродажба = shitblerje; договор за купопродажба = kontratë shitblerjeje;
+нотар = noter; нотарски акт = akt noterial; заверка = vërtetim; предбележување = parashënim; прибележување = shënim;
+хипотека = hipotekë; овластен геодет = gjeodet i autorizuar; рок = afat; суд = gjykatë; тужба = padi;
+Агенција за катастар на недвижности = Agjencia për Kadastër të Patundshmërive; Закон за облигационите односи = Ligji për marrëdhëniet e detyrimeve.
+Обраќај се учтиво со „Ju“. Цитатите во квадратни загради (пр. [ЗОО, Член 563, Став 1]) препиши ги БУКВА ПО БУКВА, на кирилица, без промена.
+Задржи ја структурата (редови што почнуваат со "- ", **болд**). Врати САМО преводот, без ништо пред или после."""
+
+
+def _translate_messages(mk_answer: str) -> List[Dict]:
+    return [{"role": "system", "content": TRANSLATE_SQ_PROMPT}, {"role": "user", "content": mk_answer}]
+
+
 def generate_answer(query: str, sources: List[Dict], lang: str = "mk") -> Dict:
     lang = norm_lang(lang)
+    if lang == "sq" and sources and settings.openai_api_key:
+        res = generate_answer(query, sources, "mk")
+        if res["error"] or res["not_found"]:
+            return {**res, "answer": NOT_FOUND_BY_LANG["sq"]} if res["not_found"] else res
+        try:
+            return {"answer": chat(_translate_messages(res["answer"]), max_tokens=1800), "not_found": False, "error": False}
+        except Exception as exc:
+            return {"answer": f"Gabim gjatë përkthimit: {exc}", "not_found": False, "error": True}
     if not sources:
         return {"answer": NOT_FOUND_BY_LANG[lang], "not_found": True, "error": False}
     if not settings.openai_api_key:
@@ -383,7 +412,17 @@ def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
 
     parts: List[str] = []
     try:
-        for piece in chat_stream(_answer_messages(query, sources, lang)):
+        if lang == "sq":
+            mk_answer = chat(_answer_messages(query, sources, "mk"), max_tokens=1500)
+            if _is_not_found(mk_answer):
+                msgs = None
+                parts.append(NOT_FOUND_BY_LANG["sq"])
+                yield {"type": "delta", "text": NOT_FOUND_BY_LANG["sq"]}
+            else:
+                msgs = _translate_messages(mk_answer)
+        else:
+            msgs = _answer_messages(query, sources, lang)
+        for piece in (chat_stream(msgs, max_tokens=1800) if msgs else []):
             parts.append(piece)
             yield {"type": "delta", "text": piece}
     except Exception as exc:

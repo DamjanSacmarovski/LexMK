@@ -1,4 +1,5 @@
 """LexMK — FastAPI backend + статички фронтенд."""
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
@@ -8,7 +9,7 @@ import json
 
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import indexer
 from .config import BASE_DIR, settings
@@ -74,6 +75,15 @@ class QueryIn(BaseModel):
     query: str = Field(min_length=3, max_length=500)
     lang: str = "mk"  # јазик на одговорот: mk | sq | en
 
+    @field_validator("query")
+    @classmethod
+    def _strip_query(cls, v: str) -> str:
+        # „     “ ја поминува min_length, но е празно прашање -> 422 наместо залудни повици кон LLM
+        v = v.strip()
+        if len(v) < 3:
+            raise ValueError("Внесете најмалку 3 карактери.")
+        return v
+
 
 @app.get("/api/health")
 def health():
@@ -137,6 +147,17 @@ class TTSIn(BaseModel):
     text: str = Field(min_length=1, max_length=50000)
     lang: str = "mk"
 
+    @field_validator("text")
+    @classmethod
+    def _strip_text(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Празен текст.")
+        return v
+
+
+TTS_TIMEOUT_S = 60  # edge-tts без рок може да „виси“ минути -> пробај резервен глас / јави грешка
+
 
 _TTS_CACHE: dict = {}
 # гласови по јазик (прв = главен, втор = резерва)
@@ -151,21 +172,28 @@ async def tts(body: TTSIn):
     """Копче „Слушни“: текст -> MP3 со неврален глас на избраниот јазик (edge-tts). Работи во секој прелистувач."""
     import edge_tts
 
-    text = body.text.strip()[:8000]  # многу долги одговори -> прочитај го почетокот наместо грешка
+    # UI праќа делови до ~450 знаци; подолг текст -> прочитај го почетокот (edge-tts е бавен за долги текстови)
+    text = body.text.strip()[:3000]
     voices = TTS_VOICES.get(body.lang, (settings.tts_voice, settings.tts_fallback_voice))
     key = (voices[0], text)
     if key in _TTS_CACHE:
         audio = _TTS_CACHE[key]
     else:
         audio, last_exc = b"", None
+        async def synth(voice: str) -> bytes:
+            out = b""
+            async for chunk in edge_tts.Communicate(text, voice).stream():
+                if chunk["type"] == "audio":
+                    out += chunk["data"]
+            return out
+
         for voice in dict.fromkeys(v for v in voices if v):
             try:
-                audio = b""
-                async for chunk in edge_tts.Communicate(text, voice).stream():
-                    if chunk["type"] == "audio":
-                        audio += chunk["data"]
+                audio = await asyncio.wait_for(synth(voice), timeout=TTS_TIMEOUT_S)
                 if audio:
                     break
+            except asyncio.TimeoutError:
+                last_exc = f"истече рокот од {TTS_TIMEOUT_S} s"
             except Exception as exc:
                 last_exc = exc
         if not audio:
