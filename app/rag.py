@@ -3,7 +3,7 @@ import re
 import threading
 import time
 from functools import lru_cache
-from typing import Dict, Iterator, List, Optional
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .config import settings
 from .embeddings import get_embeddings
@@ -74,6 +74,32 @@ def system_prompt(lang: str = "mk") -> str:
 
 
 SYSTEM_PROMPT = system_prompt("mk")
+
+# ---------------------------------------------------------------- разговор (дополнителни прашања)
+# историја = низа (прашање, одговор) од претходните чекори; се праќа од прелистувачот
+History = Tuple[Tuple[str, str], ...]
+MAX_HISTORY_TURNS = 4
+MAX_HISTORY_ANSWER_CHARS = 1200
+
+_CONVERSATION_RULE = """
+8. Ова е дел од РАЗГОВОР: претходните прашања и одговори се дадени погоре. Користи ги САМО за да разбереш на што се однесува новото прашање (пр. „тоа“, „таму“, „а ако…“). Фактите и цитатите земи ги исклучиво од КОНТЕКСТОТ на последната порака. Не го повторувај претходниот одговор — одговори само на новото прашање."""
+
+CONDENSE_PROMPT = """Ти си помошник на правен асистент. Дадена е историја на разговор и НОВО прашање од граѓанинот.
+Преформулирај го новото прашање во САМОСТОЈНО прашање што е разбирливо без историјата: замени ги зборовите како „тоа“, „таму“, „него“, „истото“, „а ако…“, „колку чини“ со конкретниот предмет и околностите од разговорот.
+Пиши на ИСТИОТ јазик на кој е новото прашање. Не додавај околности што не се спомнати.
+Ако новото прашање е веќе самостојно или е сосема нова тема, врати го НЕПРОМЕНЕТО.
+Врати САМО едно прашање, без објаснување."""
+
+
+def norm_history(history: Optional[Sequence]) -> History:
+    """[{q, a}] или [(q, a)] -> последните MAX_HISTORY_TURNS чекори, скратени (hashable за кеш)."""
+    out = []
+    for h in history or []:
+        q, a = (h.get("q", ""), h.get("a", "")) if isinstance(h, dict) else (h[0], h[1])
+        q, a = str(q or "").strip()[:500], str(a or "").strip()[:MAX_HISTORY_ANSWER_CHARS]
+        if q and a:
+            out.append((q, a))
+    return tuple(out[-MAX_HISTORY_TURNS:])
 
 
 def _is_not_found(answer: str) -> bool:
@@ -192,6 +218,25 @@ def expand_query(query: str) -> str:
         return ""
 
 
+@lru_cache(maxsize=256)
+def condense_question(query: str, history: History) -> str:
+    """Дополнително прашање -> самостојно прашање (за пребарување). Без историја/при грешка: оригиналот."""
+    if not history or not settings.openai_api_key:
+        return query
+    convo = "\n\n".join(f"ГРАЃАНИН: {q}\nLEXMK: {a}" for q, a in history)
+    try:
+        out = chat(
+            [{"role": "system", "content": CONDENSE_PROMPT},
+             {"role": "user", "content": f"ИСТОРИЈА:\n{convo}\n\nНОВО ПРАШАЊЕ: {query}"}],
+            max_tokens=200,
+        )
+    except Exception as exc:
+        print(f"[LexMK] Самостојното прашање не успеа: {exc}")
+        return query
+    out = out.strip().strip('"„“').splitlines()[0].strip() if out.strip() else ""
+    return out if len(out) >= 3 else query
+
+
 # ---------------------------------------------------------------- пребарување
 def _display_text(doc: str) -> str:
     """Го отстранува воведниот ред „<Назив> — <Член> — <Наслов>“ од зачуваниот текст."""
@@ -308,12 +353,16 @@ def _build_context(sources: List[Dict]) -> str:
     return "\n\n".join(blocks)
 
 
-def _answer_messages(query: str, sources: List[Dict], lang: str = "mk") -> List[Dict]:
+def _answer_messages(query: str, sources: List[Dict], lang: str = "mk", history: History = (),
+                     standalone: str = "") -> List[Dict]:
     lang = norm_lang(lang)
-    return [
-        {"role": "system", "content": system_prompt(lang)},
-        {"role": "user", "content": f"КОНТЕКСТ:\n{_build_context(sources)}\n\nПРАШАЊЕ: {query}{_ANSWER_IN[lang]}"},
-    ]
+    msgs = [{"role": "system", "content": system_prompt(lang) + (_CONVERSATION_RULE if history else "")}]
+    for q, a in history:
+        msgs += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    meant = f"\n(Во контекст на разговорот, прашањето значи: {standalone})" if standalone and standalone != query else ""
+    msgs.append({"role": "user",
+                 "content": f"КОНТЕКСТ:\n{_build_context(sources)}\n\nПРАШАЊЕ: {query}{meant}{_ANSWER_IN[lang]}"})
+    return msgs
 
 
 # Албански: моделот измислува правни зборови кога пишува директно на албански (пр. „përdobërgëzim“ за неблагодарност).
@@ -337,10 +386,11 @@ def _translate_messages(mk_answer: str) -> List[Dict]:
     return [{"role": "system", "content": TRANSLATE_SQ_PROMPT}, {"role": "user", "content": mk_answer}]
 
 
-def generate_answer(query: str, sources: List[Dict], lang: str = "mk") -> Dict:
+def generate_answer(query: str, sources: List[Dict], lang: str = "mk", history: History = (),
+                    standalone: str = "") -> Dict:
     lang = norm_lang(lang)
     if lang == "sq" and sources and settings.openai_api_key:
-        res = generate_answer(query, sources, "mk")
+        res = generate_answer(query, sources, "mk", history, standalone)
         if res["error"] or res["not_found"]:
             return {**res, "answer": NOT_FOUND_BY_LANG["sq"]} if res["not_found"] else res
         try:
@@ -357,7 +407,7 @@ def generate_answer(query: str, sources: List[Dict], lang: str = "mk") -> Dict:
             "error": True,
         }
     try:
-        answer = chat(_answer_messages(query, sources, lang), max_tokens=1500)
+        answer = chat(_answer_messages(query, sources, lang, history, standalone), max_tokens=1500)
     except Exception as exc:  # мрежна/API грешка
         return {
             "answer": f"Грешка при генерирање на одговор: {exc}. Подолу се прикажани релевантните извори.",
@@ -368,16 +418,18 @@ def generate_answer(query: str, sources: List[Dict], lang: str = "mk") -> Dict:
 
 
 @lru_cache(maxsize=128)
-def _answer_cached(query: str, lang: str = "mk") -> Dict:
-    found = search(query)
-    result = generate_answer(query, found["sources"], lang)
+def _answer_cached(query: str, lang: str = "mk", history: History = ()) -> Dict:
+    standalone = condense_question(query, history)
+    found = search(standalone)
+    result = generate_answer(query, found["sources"], lang, history, standalone)
     result.update(found)
     result["query"] = query
+    result["standalone"] = standalone if standalone != query else ""
     return result
 
 
-def answer_question(query: str, lang: str = "mk") -> Dict:
-    result = dict(_answer_cached(query, norm_lang(lang)))
+def answer_question(query: str, lang: str = "mk", history: Optional[Sequence] = None) -> Dict:
+    result = dict(_answer_cached(query, norm_lang(lang), norm_history(history)))
     if result.get("error"):  # не кеширај грешки
         _answer_cached.cache_clear()
     return result
@@ -387,11 +439,13 @@ def answer_question(query: str, lang: str = "mk") -> Dict:
 _STREAM_CACHE: Dict[str, Dict] = {}
 
 
-def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
-    """Настани: {type: sources, rewrite, sources} -> {type: delta, text}* -> {type: done, not_found, error}."""
+def answer_stream(query: str, lang: str = "mk", history: Optional[Sequence] = None) -> Iterator[Dict]:
+    """Настани: {type: sources, rewrite, standalone, sources} -> {type: delta, text}* -> {type: done, not_found, error}.
+    history: претходни чекори од разговорот [{q, a}] -> дополнителните прашања се разбираат во контекст."""
     lang = norm_lang(lang)
+    hist = norm_history(history)
     cache_key = f"{lang}\x00{query}"
-    if cache_key in _STREAM_CACHE:
+    if not hist and cache_key in _STREAM_CACHE:  # одговорот на дополнително прашање зависи од разговорот -> без кеш
         cached = _STREAM_CACHE[cache_key]
         yield {"type": "sources", "rewrite": cached["rewrite"], "sources": cached["sources"]}
         # и кешираните одговори се „пишуваат“ постепено, како живиот стрим
@@ -401,11 +455,13 @@ def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
         yield {"type": "done", "not_found": cached["not_found"], "error": False, "cached": True}
         return
 
-    found = search(query)
+    standalone = condense_question(query, hist)
+    found = search(standalone)
+    found["standalone"] = standalone if standalone != query else ""
     yield {"type": "sources", **found}
     sources = found["sources"]
     if not sources or not settings.openai_api_key:
-        res = generate_answer(query, sources, lang)
+        res = generate_answer(query, sources, lang, hist, standalone)
         yield {"type": "delta", "text": res["answer"]}
         yield {"type": "done", "not_found": res["not_found"], "error": res["error"]}
         return
@@ -413,7 +469,7 @@ def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
     parts: List[str] = []
     try:
         if lang == "sq":
-            mk_answer = chat(_answer_messages(query, sources, "mk"), max_tokens=1500)
+            mk_answer = chat(_answer_messages(query, sources, "mk", hist, standalone), max_tokens=1500)
             if _is_not_found(mk_answer):
                 msgs = None
                 parts.append(NOT_FOUND_BY_LANG["sq"])
@@ -421,7 +477,7 @@ def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
             else:
                 msgs = _translate_messages(mk_answer)
         else:
-            msgs = _answer_messages(query, sources, lang)
+            msgs = _answer_messages(query, sources, lang, hist, standalone)
         for piece in (chat_stream(msgs, max_tokens=1800) if msgs else []):
             parts.append(piece)
             yield {"type": "delta", "text": piece}
@@ -431,7 +487,8 @@ def answer_stream(query: str, lang: str = "mk") -> Iterator[Dict]:
         return
     answer = "".join(parts).strip()
     not_found = _is_not_found(answer)
-    if len(_STREAM_CACHE) > 200:
-        _STREAM_CACHE.clear()
-    _STREAM_CACHE[cache_key] = {**found, "answer": answer, "not_found": not_found}
+    if not hist:
+        if len(_STREAM_CACHE) > 200:
+            _STREAM_CACHE.clear()
+        _STREAM_CACHE[cache_key] = {**found, "answer": answer, "not_found": not_found}
     yield {"type": "done", "not_found": not_found, "error": False}

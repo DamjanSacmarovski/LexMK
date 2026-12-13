@@ -2,7 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 import json
@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import indexer
+from . import analytics, indexer
 from .config import BASE_DIR, settings
 from .keyword import keyword_search
 from .rag import answer_question, answer_stream, search as semantic_search, transcribe
@@ -71,9 +71,17 @@ def require_admin(x_admin_token: Optional[str] = Header(default=None)) -> None:
         raise HTTPException(status_code=401, detail="Погрешен или недостасува админ токен.")
 
 
+class Turn(BaseModel):
+    """Претходен чекор од разговорот: прашање и одговорот што го доби."""
+    q: str = Field(default="", max_length=1000)
+    a: str = Field(default="", max_length=6000)
+
+
 class QueryIn(BaseModel):
     query: str = Field(min_length=3, max_length=500)
     lang: str = "mk"  # јазик на одговорот: mk | sq | en
+    session_id: Optional[str] = Field(default=None, max_length=100)  # за статистика на дополнителни прашања
+    history: List[Turn] = Field(default_factory=list, max_length=20)  # претходни прашања/одговори во разговорот
 
     @field_validator("query")
     @classmethod
@@ -102,9 +110,12 @@ def health():
 @app.post("/api/search")
 def search(body: QueryIn):
     try:
-        return answer_question(body.query.strip(), body.lang)
+        res = answer_question(body.query.strip(), body.lang, [h.model_dump() for h in body.history])
     except Exception as exc:
+        analytics.log_question(body.query, body.lang, body.session_id, False, True)
         raise HTTPException(status_code=500, detail=f"Грешка при пребарување: {exc}")
+    analytics.log_question(body.query, body.lang, body.session_id, res.get("not_found", False), res.get("error", False))
+    return res
 
 
 @app.post("/api/search/stream")
@@ -115,9 +126,13 @@ def search_stream(body: QueryIn):
         # 2 KB коментар-полнење: ги „пробива“ баферите на reverse proxy/прелистувач -> токените стигнуваат веднаш
         yield ":" + " " * 2048 + "\n\n"
         try:
-            for ev in answer_stream(body.query.strip(), body.lang):
+            for ev in answer_stream(body.query.strip(), body.lang, [h.model_dump() for h in body.history]):
+                if ev.get("type") == "done":
+                    analytics.log_question(body.query, body.lang, body.session_id, ev.get("not_found", False),
+                                           ev.get("error", False), ev.get("cached", False), len(body.history))
                 yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
         except Exception as exc:
+            analytics.log_question(body.query, body.lang, body.session_id, False, True)
             yield f"data: {json.dumps({'type': 'error', 'detail': f'Грешка при пребарување: {exc}'}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={
@@ -146,6 +161,7 @@ async def transcribe_audio(audio: UploadFile = File(...), lang: Optional[str] = 
 class TTSIn(BaseModel):
     text: str = Field(min_length=1, max_length=50000)
     lang: str = "mk"
+    voice: Literal["female", "male"] = "female"
 
     @field_validator("text")
     @classmethod
@@ -160,10 +176,12 @@ TTS_TIMEOUT_S = 60  # edge-tts без рок може да „виси“ мин
 
 
 _TTS_CACHE: dict = {}
-# гласови по јазик (прв = главен, втор = резерва)
+# гласови по јазик и пол (прв = главен, втор = резерва); македонски: од config (TTS_VOICE*)
 TTS_VOICES = {
-    "sq": ("sq-AL-AnilaNeural", "sq-AL-IlirNeural"),
-    "en": ("en-US-JennyNeural", "en-GB-SoniaNeural"),
+    ("sq", "female"): ("sq-AL-AnilaNeural", "sq-AL-IlirNeural"),
+    ("sq", "male"): ("sq-AL-IlirNeural", "sq-AL-AnilaNeural"),  # албански има само еден машки глас
+    ("en", "female"): ("en-US-JennyNeural", "en-GB-SoniaNeural"),
+    ("en", "male"): ("en-US-GuyNeural", "en-GB-RyanNeural"),
 }
 
 
@@ -174,8 +192,10 @@ async def tts(body: TTSIn):
 
     # UI праќа делови до ~450 знаци; подолг текст -> прочитај го почетокот (edge-tts е бавен за долги текстови)
     text = body.text.strip()[:3000]
-    voices = TTS_VOICES.get(body.lang, (settings.tts_voice, settings.tts_fallback_voice))
-    key = (voices[0], text)
+    mk_voices = ((settings.tts_voice_male, settings.tts_fallback_voice_male) if body.voice == "male"
+                 else (settings.tts_voice, settings.tts_fallback_voice))
+    voices = TTS_VOICES.get((body.lang, body.voice), mk_voices)
+    key = (voices[0], text)  # (глас, текст): различен глас -> различен запис
     if key in _TTS_CACHE:
         audio = _TTS_CACHE[key]
     else:
@@ -218,6 +238,23 @@ def compare(body: QueryIn):
 @app.get("/api/documents")
 def documents():
     return {"documents": indexer.list_documents(), "chunks": indexer.count_chunks()}
+
+
+@app.post("/api/admin/login", dependencies=[Depends(require_admin)])
+def admin_login():
+    """Проверка на админ клучот (UI го отклучува панелот само ако ова успее)."""
+    return {"ok": True, "protected": bool(settings.admin_token)}
+
+
+@app.get("/api/admin/stats", dependencies=[Depends(require_admin)])
+def admin_stats():
+    return analytics.stats()
+
+
+@app.delete("/api/admin/stats", dependencies=[Depends(require_admin)])
+def admin_stats_reset():
+    analytics.reset()
+    return {"ok": True}
 
 
 @app.post("/api/upload", dependencies=[Depends(require_admin)])

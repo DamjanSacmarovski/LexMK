@@ -51,6 +51,9 @@ class Settings:
     tts_voice: str = os.getenv("TTS_VOICE", "mk-MK-MarijaNeural").strip()
     # резервен глас: бугарскиот ја чита македонската кирилица разбирливо
     tts_fallback_voice: str = os.getenv("TTS_FALLBACK_VOICE", "bg-BG-KalinaNeural").strip()
+    # машки глас (избор „Машки глас“ во UI); горните два се женските
+    tts_voice_male: str = os.getenv("TTS_VOICE_MALE", "mk-MK-AleksandarNeural").strip()
+    tts_fallback_voice_male: str = os.getenv("TTS_FALLBACK_VOICE_MALE", "bg-BG-BorislavNeural").strip()
 
 
 settings = Settings()
