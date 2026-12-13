@@ -477,9 +477,25 @@ const TR = {
   share_copy: ["Копирај текст и линк", "Kopjo tekstin dhe lidhjen", "Copy text and link"],
   share_more: ["Повеќе апликации…", "Më shumë aplikacione…", "More apps…"],
   share_copied: ["Копирано ✓", "U kopjua ✓", "Copied ✓"],
-  share_ig: ["Текстот е копиран — залепете го во Instagram", "Teksti u kopjua — ngjiteni në Instagram", "Text copied — paste it in Instagram"],
+  share_doc: ["Сподели го документот (PDF)", "Ndaje dokumentin (PDF)", "Share the document (PDF)"],
+  share_doc_dl: ["Документот е преземен — прикачете го во пораката", "Dokumenti u shkarkua — bashkëngjiteni në mesazh", "Document downloaded — attach it to your message"],
+  share_pdf_link: ["Преземи го документот (PDF):", "Shkarko dokumentin (PDF):", "Download the document (PDF):"],
+  shared_h: ["Споделен документ од LexMK", "Dokument i ndarë nga LexMK", "Document shared via LexMK"],
+  shared_hint: ["Документот се презема автоматски. Ако не почне, кликнете на копчето.", "Dokumenti shkarkohet automatikisht. Nëse nuk fillon, klikoni butonin.", "The document downloads automatically. If it doesn't start, click the button."],
   share_fb: ["Текстот е копиран — залепете го во објавата", "Teksti u kopjua — ngjiteni në postim", "Text copied — paste it in your post"],
   share_found: ["Пронајдено со LexMK", "Gjetur me LexMK", "Found with LexMK"],
+  dl_pdf: ["Преземи PDF", "Shkarko PDF", "Download PDF"],
+  dl_pdf_title: ["Преземи го законот како PDF (членовите од овој одговор)", "Shkarko ligjin si PDF (nenet nga kjo përgjigje)", "Download the law as a PDF (the articles from this answer)"],
+  dl_pdf_busy: ["Се подготвува PDF…", "Po përgatitet PDF…", "Preparing the PDF…"],
+  pdf_gazette: ["Службен весник", "Gazeta Zyrtare", "Official Gazette"],
+  pdf_short: ["Кратенка", "Shkurtesa", "Abbreviation"],
+  pdf_articles: ["Членови", "Nenet", "Articles"],
+  pdf_generated: ["Генерирано", "Gjeneruar", "Generated"],
+  pdf_page: ["Страна", "Faqja", "Page"],
+  pdf_of: ["од", "nga", "of"],
+  pdf_note: ["Извадок од законот според пребарувањето во LexMK. Не претставува правен совет; меродавен е текстот објавен во Службен весник.",
+             "Ekstrakt nga ligji sipas kërkimit në LexMK. Nuk është këshillë ligjore; i vlefshëm është teksti i botuar në Gazetën Zyrtare.",
+             "Extract from the law based on a LexMK search. Not legal advice; the text published in the Official Gazette is authoritative."],
   score_title: ["Колку членот одговара на вашето прашање", "Sa i përgjigjet neni pyetjes suaj", "How closely the article matches your question"],
   word_article: ["Член", "Neni", "Article"],
   word_para: ["Став", "Paragrafi", "Paragraph"],
@@ -782,7 +798,11 @@ function sourceCard(s, query, open, withLink) {
         <div class="text-xs text-ink/60 mt-1">${esc(LANG === "mk" ? s.title : lawName(s.short, s.title))}${s.paragraph ? " · " + esc(localizeLoc(s.paragraph)) : ""}${s.page ? " · " + t("page") + " " + s.page : ""}</div>
         ${quick}
       </div>
-      <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1" title="${esc(t("score_title"))}">${s.score}%</span>
+      ${s.score != null ? `<span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1" title="${esc(t("score_title"))}">${s.score}%</span>` : ""}
+      ${withLink ? `<button type="button" class="pdf-btn shrink-0 w-7 h-7 -my-0.5 rounded-full text-forest hover:bg-lime/40 flex items-center justify-center transition-colors"
+              data-pdf="${esc(JSON.stringify(pdfData(s)))}" title="${esc(t("dl_pdf_title"))}" aria-label="${esc(t("dl_pdf"))}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+      </button>` : ""}
       ${withLink ? `<button type="button" class="share-btn shrink-0 w-7 h-7 -my-0.5 rounded-full text-forest hover:bg-lime/40 flex items-center justify-center transition-colors"
               data-share="${esc(JSON.stringify(shareData(s)))}" aria-haspopup="menu" title="${esc(t("share"))}" aria-label="${esc(t("share"))}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
@@ -790,14 +810,14 @@ function sourceCard(s, query, open, withLink) {
       <svg class="chev shrink-0 mt-1 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
     </summary>
     <div class="px-4 pb-4">
-      <div class="h-1.5 bg-paper rounded-full overflow-hidden mb-3"><div class="h-full bg-sage" style="width:${Math.min(100, s.score)}%"></div></div>
+      ${s.score != null ? `<div class="h-1.5 bg-paper rounded-full overflow-hidden mb-3"><div class="h-full bg-sage" style="width:${Math.min(100, s.score)}%"></div></div>` : ""}
       <p class="text-sm leading-relaxed whitespace-pre-line">${highlight(s.text, query)}</p>
       ${quick ? "" : pdf}
     </div>
   </details>`;
 }
 
-// ---------- Сподели член од законот (Viber, WhatsApp, Facebook, Instagram, SMS, е-пошта…) ----------
+// ---------- Сподели член / документ од законот (PDF, Viber, WhatsApp, Facebook, SMS, е-пошта…) ----------
 function shareData(s) {
   const url = s.file ? location.origin + "/api/file?path=" + encodeURIComponent(s.file) + (s.page ? "#page=" + s.page : "") : location.origin + "/";
   const law = LANG === "mk" ? s.title : lawName(s.short, s.title);
@@ -805,18 +825,18 @@ function shareData(s) {
     (s.article_title ? " (" + s.article_title + ")" : "") + (s.page ? ", " + t("page") + " " + s.page : "");
   let body = String(s.text || "").replace(/\s+/g, " ").trim();
   if (body.length > 400) body = body.slice(0, 397).replace(/\s\S*$/, "") + "…";
-  return { title: head, text: "📜 " + head + (body ? "\n\n„" + body + "“" : "") + "\n\n" + t("share_found"), url };
+  return { title: head, text: head + (body ? "\n\n„" + body + "“" : "") + "\n\n" + t("share_found"), url };
 }
 const enc = encodeURIComponent;
-const fullShare = (d) => d.text + "\n" + d.url;
+const fullShare = (d) => d.text + "\n" + (d.pdfLink ? t("share_pdf_link") + " " : "") + d.url;
 const canNativeShare = !!navigator.share;
-const isTouch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
 // icon: кружна ознака во боја на апликацијата
 const SHARE_APPS = [
+  { id: "doc", label: "share_doc", bg: "#C0392B", ic: "▤", needsPdf: true },
+  { id: "pdf", label: "dl_pdf", bg: "#2C3E35", ic: "↓", needsPdf: true },
   { id: "whatsapp", name: "WhatsApp", bg: "#25D366", ic: "W", href: (d) => "https://wa.me/?text=" + enc(fullShare(d)) },
   { id: "viber", name: "Viber", bg: "#7360F2", ic: "V", href: (d) => "viber://forward?text=" + enc(fullShare(d)) },
   { id: "facebook", name: "Facebook", bg: "#1877F2", ic: "f", copy: "share_fb", href: (d) => "https://www.facebook.com/sharer/sharer.php?u=" + enc(d.url) },
-  { id: "instagram", name: "Instagram", bg: "linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)", ic: "◎", copy: "share_ig", native: true, href: () => "https://www.instagram.com/direct/inbox/" },
   { id: "telegram", name: "Telegram", bg: "#229ED9", ic: "➤", href: (d) => "https://t.me/share/url?url=" + enc(d.url) + "&text=" + enc(d.text) },
   { id: "sms", label: "share_sms", bg: "#34C759", ic: "💬", href: (d) => "sms:?&body=" + enc(fullShare(d)) },
   { id: "mail", label: "share_mail", bg: "#6B7280", ic: "✉", href: (d) => "mailto:?subject=" + enc(d.title) + "&body=" + enc(fullShare(d)) },
@@ -838,6 +858,26 @@ async function copyText(txt) {
     ta.remove(); return ok;
   }
 }
+// Примачот добива линк /?law=<id>,<id>… : LexMK ги вчитува истите членови и PDF-от се генерира и презема кај него.
+// „Сподели го документот“ / „Повеќе апликации“ на телефон ја прикачуваат самата PDF датотека (се подготвува при отворање на менито).
+const cardPdfBtn = (el) => { const c = el && el.closest(".src-card"); return c ? c.querySelector(".pdf-btn") : null; };
+function saveFile(file) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+// true = системското мени за споделување се отвори (и ако корисникот го затворил)
+async function shareFile(file, d) {
+  if (!file || !navigator.canShare || !navigator.canShare({ files: [file] })) return false;
+  try { await navigator.share({ files: [file], title: d.title, text: d.text }); return true; }
+  catch (err) { return !!err && err.name === "AbortError"; }
+}
+// viber://, sms:, mailto: ја отвораат апликацијата директно; https -> нов прозорец
+function openApp(href) {
+  if (/^https:/.test(href) && window.open(href, "_blank", "noopener")) return;
+  location.href = href;
+}
 function closeShareMenu() {
   $("share-menu").classList.add("hidden");
   if (shareBtnEl) shareBtnEl.setAttribute("aria-expanded", "false");
@@ -845,14 +885,14 @@ function closeShareMenu() {
 }
 function openShareMenu(btn) {
   shareCur = JSON.parse(btn.dataset.share); shareBtnEl = btn;
-  $("share-items").innerHTML = SHARE_APPS.map((a) => {
+  const pdfBtn = cardPdfBtn(btn), link = pdfBtn && lawShareUrl(pdfBtn);
+  if (link) { shareCur.url = link; shareCur.pdfLink = true; }
+  if (pdfBtn && navigator.canShare) lawPdfFile(pdfBtn).catch(() => {});
+  $("share-items").innerHTML = SHARE_APPS.filter((a) => !a.needsPdf || pdfBtn).map((a) => {
     const name = a.label ? t(a.label) : a.name;
     const icon = '<span class="shrink-0 w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center" style="background:' + a.bg + '">' + a.ic + "</span>";
     const cls = "share-opt w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-paper transition-colors";
-    // обичен линк кога може (апликацијата се отвора директно); копирање/системско споделување преку копче
-    return a.href && !a.copy
-      ? '<a role="menuitem" class="' + cls + '" data-app="' + a.id + '" href="' + esc(a.href(shareCur)) + '"' + (/^https:/.test(a.href(shareCur)) ? ' target="_blank" rel="noopener"' : "") + ">" + icon + "<span>" + esc(name) + "</span></a>"
-      : '<button type="button" role="menuitem" class="' + cls + '" data-app="' + a.id + '">' + icon + "<span>" + esc(name) + "</span></button>";
+    return '<button type="button" role="menuitem" class="' + cls + '" data-app="' + a.id + '">' + icon + "<span>" + esc(name) + "</span></button>";
   }).join("");
   const m = $("share-menu");
   m.classList.remove("hidden");
@@ -871,22 +911,192 @@ document.addEventListener("click", (e) => {
 $("share-items").addEventListener("click", async (e) => {
   const o = e.target.closest(".share-opt");
   if (!o || !shareCur) return;
-  const d = shareCur, app = SHARE_APPS.find((a) => a.id === o.dataset.app);
-  if (o.tagName === "A") { setTimeout(closeShareMenu, 0); return; } // линкот си го отвора прозорецот/апликацијата
+  const d = shareCur, app = SHARE_APPS.find((a) => a.id === o.dataset.app), pdfBtn = cardPdfBtn(shareBtnEl);
   closeShareMenu();
-  if (app.id === "more" || (app.native && canNativeShare && isTouch)) {
-    try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch (err) {}
+  if (app.id === "pdf") { if (pdfBtn) downloadLawPdf(pdfBtn); return; }
+  if (app.id === "copy") { toast((await copyText(fullShare(d))) ? t("share_copied") : t("err_generic")); return; }
+  if (app.id === "doc" || app.id === "more") {
+    // системско споделување со прикачена PDF датотека; без поддршка за датотеки -> текст и линк за преземање
+    const file = pdfBtn && navigator.canShare ? await lawPdfFile(pdfBtn).catch(() => null) : null;
+    if (await shareFile(file, d)) return;
+    if (navigator.share) { try { await navigator.share({ title: d.title, text: fullShare(d) }); } catch (err) {} return; }
+    toast((await copyText(fullShare(d))) ? t("share_copied") : t("err_generic"));
     return;
   }
-  const ok = await copyText(fullShare(d));
-  if (app.id === "copy") { toast(ok ? t("share_copied") : t("err_generic")); return; }
-  // Facebook/Instagram не примаат готов текст преку линк -> текстот е во клипбордот, само залепете
-  if (ok) toast(t(app.copy));
-  window.open(app.href(d), "_blank", "noopener");
+  // Viber, WhatsApp, Telegram, SMS, е-пошта: апликацијата се отвора веднаш со текстот и линкот за преземање на PDF-от
+  // Facebook не прима готов текст преку линк -> текстот е во клипбордот, само залепете
+  if (app.copy && await copyText(fullShare(d))) toast(t(app.copy));
+  openApp(app.href(d));
 });
 document.addEventListener("click", (e) => { if (shareBtnEl && !e.target.closest("#share-menu, .share-btn")) closeShareMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shareBtnEl) closeShareMenu(); });
 window.addEventListener("resize", closeShareMenu);
+
+// ---------- Преземи PDF за законот (jsPDF + Noto Sans за кирилица; се вчитуваат при првиот клик) ----------
+function pdfData(s) {
+  return { id: s.id || "", title: s.title || "", short: s.short || "", gazette: s.source || "", file: s.file || "", page: s.page || 0,
+    article: s.article || "", article_title: s.article_title || "", chapter: s.chapter || "", text: s.text || "" };
+}
+// сите членови од истиот закон во прозорецот „Членови од законите“, подредени по број на член
+function lawArticles(btn) {
+  const me = JSON.parse(btn.dataset.pdf), key = me.short || me.title;
+  const panel = btn.closest(".laws");
+  const all = panel ? [...panel.querySelectorAll(".pdf-btn")].map((b) => JSON.parse(b.dataset.pdf)) : [me];
+  const seen = new Set(), arts = [];
+  for (const a of all) {
+    const k = a.article + "|" + a.text;
+    if ((a.short || a.title) !== key || seen.has(k)) continue;
+    seen.add(k); arts.push(a);
+  }
+  const num = (a) => { const m = String(a.article).match(/\d+/); return m ? +m[0] : Infinity; };
+  arts.sort((x, y) => num(x) - num(y) || String(x.article).localeCompare(String(y.article)));
+  return { law: me, arts };
+}
+// линк до законот во LexMK што го отвора истиот документ (null за стари разговори без id)
+function lawShareUrl(btn) {
+  const ids = lawArticles(btn).arts.map((a) => a.id);
+  return ids.length && ids.every((x) => /^[0-9a-f]{12}:\d+$/.test(x)) ? location.origin + "/?law=" + ids.join(",") : null;
+}
+let pdfKit = null;
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src));
+    document.head.appendChild(s);
+  });
+}
+async function fontB64(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("font " + r.status);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function loadPdfKit() {
+  if (!pdfKit) {
+    pdfKit = Promise.all([window.jspdf ? null : loadScript("/static/vendor/jspdf.umd.min.js"),
+      fontB64("/static/vendor/fonts/NotoSans-Regular.ttf"), fontB64("/static/vendor/fonts/NotoSans-Bold.ttf")])
+      .then(([, regular, bold]) => ({ jsPDF: window.jspdf.jsPDF, regular, bold }))
+      .catch((e) => { pdfKit = null; throw e; });
+  }
+  return pdfKit;
+}
+const MK_LAT = { а: "a", б: "b", в: "v", г: "g", д: "d", ѓ: "gj", е: "e", ж: "zh", з: "z", ѕ: "dz", и: "i", ј: "j", к: "k", л: "l", љ: "lj",
+  м: "m", н: "n", њ: "nj", о: "o", п: "p", р: "r", с: "s", т: "t", ќ: "kj", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", џ: "dzh", ш: "sh" };
+const isoDate = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+// „Закон за работни односи“ -> zakon-za-rabotni-odnosi-2026-12-13.pdf
+function pdfFileName(title) {
+  const slug = [...String(title).toLowerCase()].map((c) => MK_LAT[c] ?? c).join("")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    .slice(0, 80).replace(/-+$/, "");
+  return (slug || "zakon") + "-" + isoDate(new Date()) + ".pdf";
+}
+function buildLawPdf(kit, law, arts, link) {
+  const doc = new kit.jsPDF({ unit: "mm", format: "a4", compress: true });
+  doc.addFileToVFS("NotoSans-Regular.ttf", kit.regular); doc.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+  doc.addFileToVFS("NotoSans-Bold.ttf", kit.bold); doc.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
+  const W = 210, H = 297, M = 20, TOP = 20, BOTTOM = H - 24, TW = W - 2 * M;
+  const INK = [33, 37, 41], GREY = [108, 117, 125], RULE = [205, 209, 213], ACCENT = [44, 62, 53];
+  const lineH = (pt, f) => pt * 0.3528 * f; // pt -> mm
+  let y = TOP;
+  const write = (txt, o = {}) => {
+    const size = o.size || 10.5, step = lineH(size, o.gap || 1.45);
+    doc.setFont("NotoSans", o.bold ? "bold" : "normal").setFontSize(size).setTextColor(...(o.color || INK));
+    for (const line of doc.splitTextToSize(String(txt), TW)) {
+      if (y + step > BOTTOM) { doc.addPage(); y = TOP; }
+      doc.text(line, M, y, { baseline: "top" }); y += step;
+    }
+    y += o.after || 0;
+  };
+  const shown = LANG === "mk" ? law.title : lawName(law.short, law.title);
+  doc.setProperties({ title: shown, subject: law.gazette, author: "LexMK", creator: "LexMK" });
+
+  write(shown, { size: 18, bold: true, color: ACCENT, gap: 1.25, after: 1.5 });
+  if (shown !== law.title) write(law.title, { size: 10, color: GREY, after: 1 });
+  // „Сл. весник на РМ бр. …“ веќе ја содржи ознаката
+  if (law.gazette) write((LANG === "mk" && /весник/i.test(law.gazette) ? "" : t("pdf_gazette") + ": ") + law.gazette, { size: 10, color: GREY });
+  if (law.short && law.short !== law.title) write(t("pdf_short") + ": " + law.short, { size: 10, color: GREY });
+  y += 3; doc.setDrawColor(...RULE).setLineWidth(0.3).line(M, y, W - M, y); y += 6;
+
+  write(t("pdf_articles") + " (" + arts.length + ")", { size: 12, bold: true, after: 3 });
+  for (const a of arts) {
+    if (y + lineH(11.5, 1.4) + lineH(10.5, 1.45) * 3 > BOTTOM) { doc.addPage(); y = TOP; } // наслов не останува сам на дното
+    write(localizeLoc(a.article) + (a.article_title ? " — " + a.article_title : ""), { size: 11.5, bold: true, color: ACCENT, gap: 1.4 });
+    const sub = [a.chapter, a.page ? t("page") + " " + a.page : ""].filter(Boolean).join(" · ");
+    if (sub) write(sub, { size: 8.5, color: GREY });
+    y += 1.5;
+    for (const para of String(a.text).split(/\n+/).map((p) => p.trim()).filter(Boolean)) write(para, { after: 1.6 });
+    y += 4;
+  }
+  write(t("pdf_note"), { size: 8.5, color: GREY });
+
+  // подножје на секоја страна: LexMK · линк до законот · датум · страна
+  const n = doc.getNumberOfPages(), now = new Date();
+  const gen = String(now.getDate()).padStart(2, "0") + "." + String(now.getMonth() + 1).padStart(2, "0") + "." + now.getFullYear();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(...RULE).setLineWidth(0.3).line(M, H - 17, W - M, H - 17);
+    doc.setFont("NotoSans", "bold").setFontSize(8.5).setTextColor(...ACCENT).text("LexMK", M, H - 12);
+    const x = M + doc.getTextWidth("LexMK") + 3;
+    doc.setFont("NotoSans", "normal").setTextColor(...GREY);
+    let label = link;
+    while (label.length > 20 && doc.getTextWidth(label) > W - M - x) label = label.slice(0, -2) + "…";
+    doc.textWithLink(label, x, H - 12, { url: link });
+    doc.text(t("pdf_generated") + ": " + gen, M, H - 8);
+    doc.text(t("pdf_page") + " " + i + " " + t("pdf_of") + " " + n, W - M, H - 8, { align: "right" });
+  }
+  return doc;
+}
+// готовиот PDF како датотека (за преземање и за споделување), еднаш по картичка
+const pdfFiles = new WeakMap();
+function lawPdfFile(btn) {
+  if (!pdfFiles.has(btn)) {
+    const p = loadPdfKit().then((kit) => {
+      const { law, arts } = lawArticles(btn);
+      const link = lawShareUrl(btn) || (law.file ? location.origin + "/api/file?path=" + encodeURIComponent(law.file) + (law.page ? "#page=" + law.page : "") : location.origin + "/");
+      const blob = buildLawPdf(kit, law, arts, link).output("blob");
+      return new File([blob], pdfFileName(law.title || law.short), { type: "application/pdf" });
+    });
+    p.catch(() => pdfFiles.delete(btn));
+    pdfFiles.set(btn, p);
+  }
+  return pdfFiles.get(btn);
+}
+async function downloadLawPdf(btn) {
+  if (btn.dataset.busy) return;
+  btn.dataset.busy = "1";
+  toast(t("dl_pdf_busy"));
+  try {
+    saveFile(await lawPdfFile(btn));
+  } catch (err) {
+    console.error(err); toast(t("err_generic"));
+  } finally { delete btn.dataset.busy; }
+}
+// примач на споделен линк /?law=…: ги прикажува членовите и веднаш го презема PDF-от
+async function openSharedLaw(ids) {
+  try {
+    const d = await api("/api/articles?ids=" + encodeURIComponent(ids));
+    setWelcome(false);
+    $("chat").innerHTML = '<div class="shared-law msg-in space-y-3">' +
+      '<div class="bg-white rounded-2xl shadow-sm border border-black/5 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">' +
+        '<div><h2 class="font-bold text-forest">' + esc(t("shared_h")) + '</h2><p class="text-xs text-ink/50 mt-0.5">' + esc(t("shared_hint")) + "</p></div>" +
+        '<button type="button" class="shared-dl shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-forest hover:bg-[#233229] rounded-full px-4 py-2 transition-colors">' +
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>' +
+          esc(t("dl_pdf")) + "</button></div>" +
+      lawsHtml({ sources: d.articles, q: "" }) + "</div>";
+    const btn = $("chat").querySelector(".laws .pdf-btn");
+    $("chat").querySelector(".shared-dl").addEventListener("click", () => downloadLawPdf(btn));
+    downloadLawPdf(btn);
+  } catch (e) { toast(e.message || t("err_generic")); }
+}
+// копчето е во <summary>: спречи отворање/затворање на картичката
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".pdf-btn");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  downloadLawPdf(b);
+}, true);
 
 // Клик на цитат во одговорот -> отвори и означи го соодветниот извор
 document.addEventListener("click", (e) => {
@@ -1960,7 +2170,8 @@ if (darkMQ && darkMQ.addEventListener) {
   } catch (e) {}
   // Линк за демо: /?q=прашање (и /?tab=cmp&q=... за споредба)
   const p = new URLSearchParams(location.search);
-  if (p.get("q")) {
+  if (p.get("law")) openSharedLaw(p.get("law"));
+  else if (p.get("q")) {
     if (p.get("tab") === "cmp") { switchTab("cmp"); runCompare(p.get("q")); } else { runSearch(p.get("q")); }
   }
 })();

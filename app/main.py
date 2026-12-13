@@ -1,5 +1,6 @@
 """LexMK — FastAPI backend + статички фронтенд."""
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Literal, Optional
@@ -14,7 +15,8 @@ from pydantic import BaseModel, Field, field_validator
 from . import analytics, indexer
 from .config import BASE_DIR, settings
 from .keyword import keyword_search
-from .rag import answer_question, answer_stream, search as semantic_search, transcribe
+from .rag import _display_text as display_text, answer_question, answer_stream, search as semantic_search, transcribe
+from .store import get_collection
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 SOURCES_DIR = BASE_DIR / "sources"
@@ -238,6 +240,31 @@ def compare(body: QueryIn):
 @app.get("/api/documents")
 def documents():
     return {"documents": indexer.list_documents(), "chunks": indexer.count_chunks()}
+
+
+@app.get("/api/articles")
+def shared_articles(ids: str):
+    """Членови за споделен линк /?law=<id>,<id>… — примачот го генерира PDF-от во својот прелистувач."""
+    want = [x for x in ids.split(",") if re.fullmatch(r"[0-9a-f]{12}:\d{1,6}", x)][:30]
+    if not want:
+        raise HTTPException(status_code=400, detail="Неважечки линк.")
+    data = get_collection().get(include=["documents", "metadatas"])
+    found = {cid: (doc, meta) for cid, doc, meta in zip(data["ids"], data["documents"], data["metadatas"]) if cid in want}
+    out = []
+    for cid in want:
+        if cid not in found:
+            continue
+        doc, meta = found[cid]
+        out.append({
+            "id": cid, "doc_id": meta["doc_id"], "title": meta["doc_title"],
+            "short": meta.get("doc_short", "") or meta["doc_title"], "file": meta.get("file", ""),
+            "article": meta.get("article", ""), "article_title": meta.get("article_title", ""),
+            "chapter": meta.get("chapter", ""), "paragraph": meta.get("paragraph", ""), "page": meta.get("page", 0),
+            "source": meta.get("source", ""), "text": display_text(doc),
+        })
+    if not out:
+        raise HTTPException(status_code=404, detail="Членовите не се пронајдени.")
+    return {"articles": out}
 
 
 @app.post("/api/admin/login", dependencies=[Depends(require_admin)])
