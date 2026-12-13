@@ -53,6 +53,17 @@
   html.dark .chat-item.active { background: #1A221E; }
   html.dark #chat-side { background-color: #111714; }
   @media (min-width: 1024px) { html.dark #chat-side { background-color: transparent; } }
+  /* Copilot-стил: разговорот е посебен прозорец со свое лизгање, полето е фиксно под него */
+  #chat-col.chat-mode { height: var(--chat-h, calc(100vh - 7rem)); min-height: 0; }
+  .chat-mode #chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  /* прашањето останува на врвот додека се чита неговиот одговор */
+  .chat-mode .q-sticky { position: sticky; top: 0; z-index: 5; padding-top: .5rem; padding-bottom: .75rem;
+                         background: linear-gradient(to bottom, #EAEDE7 78%, rgba(234,237,231,0)); }
+  html.dark .chat-mode .q-sticky { background: linear-gradient(to bottom, #111714 78%, rgba(17,23,20,0)); }
+  .chat-mode .q-sticky > div { max-height: 7.5rem; overflow-y: auto; }
+  /* втор прозорец под одговорот: членовите од законите */
+  .laws .src-card.bg-white { background-color: rgba(234, 237, 231, .55); }
+  html.dark .laws .src-card.bg-white { background-color: #243029; }
   @media (prefers-reduced-motion: reduce) { .send-busy, .msg-in, .dots span, .composer-busy form, .send-press { animation: none !important; } }
 
   /* ================= Темен режим (html.dark) =================
@@ -174,7 +185,7 @@
       <ul id="chat-list" class="flex-1 overflow-y-auto space-y-1 text-sm -mx-1 px-1"></ul>
     </aside>
 
-    <div class="relative min-w-0 flex flex-col min-h-[calc(100vh-7rem)]">
+    <div id="chat-col" class="relative min-w-0 flex flex-col min-h-[calc(100vh-7rem)]">
       <!-- мобилен: копче за историјата -->
       <div class="lg:hidden flex items-center justify-between mb-3">
         <button id="open-side" type="button" class="flex items-center gap-2 text-sm font-semibold text-forest bg-white border border-black/10 rounded-full px-3.5 py-1.5">
@@ -191,7 +202,9 @@
       </div>
 
       <!-- Пораки -->
-      <div id="chat" class="flex-1 space-y-6 max-w-3xl w-full mx-auto empty:hidden"></div>
+      <div id="chat-scroll" class="relative">
+        <div id="chat" class="space-y-6 max-w-3xl w-full mx-auto px-1 pb-4 empty:hidden"></div>
+      </div>
       <!-- Избор на глас за „Слушни“ (едно мени за сите пораки) -->
       <div id="voice-menu" role="menu" class="hidden absolute z-30 min-w-[10rem] bg-white rounded-xl shadow-lg border border-black/10 py-1 text-sm">
         <button type="button" role="menuitemradio" data-voice="female" class="voice-opt w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-paper"><span class="voice-check w-4 text-forest font-bold"></span><span data-i18n="voice_female">Женски глас</span></button>
@@ -200,6 +213,10 @@
 
       <!-- Поле за прашање: лепливо на дното додека трае разговорот -->
       <div id="composer-wrap" class="sticky bottom-0 z-20 pt-3 pb-4 max-w-3xl w-full mx-auto">
+        <button id="jump-latest" type="button" class="hidden absolute -top-8 left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-xs font-semibold bg-white text-forest border border-black/10 shadow-lg rounded-full px-3.5 py-1.5 hover:bg-paper transition-colors">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          <span data-i18n="jump_latest">Најнова порака</span>
+        </button>
         <form id="search-form" class="flex gap-2 bg-white rounded-2xl shadow-lg p-2 border border-black/10">
           <input id="q" type="text" autocomplete="off" maxlength="500" data-i18n-ph="q_ph"
                  placeholder="Пр. Што ми треба за да го препишам имотот на син ми?"
@@ -300,6 +317,13 @@
 </main>
 
 <footer class="text-center text-xs text-ink/50 pb-8" data-i18n="footer">LexMK · MVP · Индексирани: Закон за катастар на недвижности (со измени 2019 и 2024), Закон за облигационите односи, Закон за сопственост и други стварни права (консолидирани текстови). Не претставува правен совет.</footer>
+
+<!-- ================= СПОДЕЛИ член (едно мени за сите картички) ================= -->
+<div id="share-menu" role="menu" class="hidden fixed z-50 w-56 bg-white rounded-xl shadow-xl border border-black/10 py-1.5 text-sm">
+  <div class="px-3 pt-1 pb-2 text-[11px] font-bold uppercase tracking-wider text-ink/50" data-i18n="share_title">Сподели го членот</div>
+  <div id="share-items"></div>
+</div>
+<div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] bg-forest text-white text-sm font-semibold rounded-full px-4 py-2 shadow-lg"></div>
 
 <!-- ================= ADMIN DRAWER ================= -->
 <div id="drawer-bg" class="hidden fixed inset-0 bg-black/40 z-40"></div>
@@ -443,6 +467,19 @@ const TR = {
                "The answer is based only on the law articles shown and is not legal advice. For your specific case, contact the Agency for Real Estate Cadastre, a notary or a lawyer."],
   sources_h: ["Членови од законите на кои се темели одговорот", "Nenet e ligjeve mbi të cilat bazohet përgjigja", "Law articles the answer is based on"],
   sources_note: ["", "Teksti i neneve shfaqet në gjuhën origjinale (maqedonisht).", "The article text is shown in the original Macedonian."],
+  laws_hint: ["Кликнете на член за да го прочитате текстот", "Klikoni një nen për të lexuar tekstin", "Click an article to read its text"],
+  open_rule: ["Отвори го прописот", "Hape dispozitën", "Open the rule"],
+  jump_latest: ["Најнова порака", "Mesazhi i fundit", "Jump to latest"],
+  share: ["Сподели", "Ndaj", "Share"],
+  share_title: ["Сподели го членот", "Ndaje nenin", "Share this article"],
+  share_sms: ["Пораки (SMS)", "Mesazhe (SMS)", "Messages (SMS)"],
+  share_mail: ["Е-пошта", "Email", "Email"],
+  share_copy: ["Копирај текст и линк", "Kopjo tekstin dhe lidhjen", "Copy text and link"],
+  share_more: ["Повеќе апликации…", "Më shumë aplikacione…", "More apps…"],
+  share_copied: ["Копирано ✓", "U kopjua ✓", "Copied ✓"],
+  share_ig: ["Текстот е копиран — залепете го во Instagram", "Teksti u kopjua — ngjiteni në Instagram", "Text copied — paste it in Instagram"],
+  share_fb: ["Текстот е копиран — залепете го во објавата", "Teksti u kopjua — ngjiteni në postim", "Text copied — paste it in your post"],
+  share_found: ["Пронајдено со LexMK", "Gjetur me LexMK", "Found with LexMK"],
   score_title: ["Колку членот одговара на вашето прашање", "Sa i përgjigjet neni pyetjes suaj", "How closely the article matches your question"],
   word_article: ["Член", "Neni", "Article"],
   word_para: ["Став", "Paragrafi", "Paragraph"],
@@ -721,7 +758,14 @@ function locLabel(s) {
 const citeKey = (short, article) => (short + "|" + String(article).replace(/^\s*(article|art\.?|neni|nenin)\s+/i, "Член "))
   .replace(/\s+/g, " ").trim().toLowerCase();
 
-function sourceCard(s, query, open) {
+function sourceCard(s, query, open, withLink) {
+  const href = s.file ? "/api/file?path=" + encodeURIComponent(s.file) + (s.page ? "#page=" + s.page : "") : "";
+  // во прозорецот „Членови од законите“: копче до оригиналот видливо без отворање на картичката
+  const quick = withLink && href
+    ? `<a href="${href}" target="_blank" rel="noopener"
+          class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-white bg-forest hover:bg-[#233229] rounded-full px-3 py-1 transition-colors">
+         ${esc(t("open_rule"))}${s.page ? " (" + t("page") + " " + s.page + ")" : ""} ↗</a>`
+    : "";
   const pdf = s.file
     ? `<a href="/api/file?path=${encodeURIComponent(s.file)}${s.page ? "#page=" + s.page : ""}" target="_blank" rel="noopener"
           class="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline mt-3">
@@ -736,17 +780,113 @@ function sourceCard(s, query, open) {
           <span class="text-sm font-bold text-forest leading-snug">${esc(localizeLoc(s.article))}${s.article_title ? " — " + esc(s.article_title) : ""}</span>
         </div>
         <div class="text-xs text-ink/60 mt-1">${esc(LANG === "mk" ? s.title : lawName(s.short, s.title))}${s.paragraph ? " · " + esc(localizeLoc(s.paragraph)) : ""}${s.page ? " · " + t("page") + " " + s.page : ""}</div>
+        ${quick}
       </div>
       <span class="shrink-0 text-xs font-bold bg-lime/40 text-forest rounded-full px-2.5 py-1" title="${esc(t("score_title"))}">${s.score}%</span>
+      ${withLink ? `<button type="button" class="share-btn shrink-0 w-7 h-7 -my-0.5 rounded-full text-forest hover:bg-lime/40 flex items-center justify-center transition-colors"
+              data-share="${esc(JSON.stringify(shareData(s)))}" aria-haspopup="menu" title="${esc(t("share"))}" aria-label="${esc(t("share"))}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+      </button>` : ""}
       <svg class="chev shrink-0 mt-1 transition-transform" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
     </summary>
     <div class="px-4 pb-4">
       <div class="h-1.5 bg-paper rounded-full overflow-hidden mb-3"><div class="h-full bg-sage" style="width:${Math.min(100, s.score)}%"></div></div>
       <p class="text-sm leading-relaxed whitespace-pre-line">${highlight(s.text, query)}</p>
-      ${pdf}
+      ${quick ? "" : pdf}
     </div>
   </details>`;
 }
+
+// ---------- Сподели член од законот (Viber, WhatsApp, Facebook, Instagram, SMS, е-пошта…) ----------
+function shareData(s) {
+  const url = s.file ? location.origin + "/api/file?path=" + encodeURIComponent(s.file) + (s.page ? "#page=" + s.page : "") : location.origin + "/";
+  const law = LANG === "mk" ? s.title : lawName(s.short, s.title);
+  const head = law + " — " + localizeLoc(s.article) + (s.paragraph ? ", " + localizeLoc(s.paragraph) : "") +
+    (s.article_title ? " (" + s.article_title + ")" : "") + (s.page ? ", " + t("page") + " " + s.page : "");
+  let body = String(s.text || "").replace(/\s+/g, " ").trim();
+  if (body.length > 400) body = body.slice(0, 397).replace(/\s\S*$/, "") + "…";
+  return { title: head, text: "📜 " + head + (body ? "\n\n„" + body + "“" : "") + "\n\n" + t("share_found"), url };
+}
+const enc = encodeURIComponent;
+const fullShare = (d) => d.text + "\n" + d.url;
+const canNativeShare = !!navigator.share;
+const isTouch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+// icon: кружна ознака во боја на апликацијата
+const SHARE_APPS = [
+  { id: "whatsapp", name: "WhatsApp", bg: "#25D366", ic: "W", href: (d) => "https://wa.me/?text=" + enc(fullShare(d)) },
+  { id: "viber", name: "Viber", bg: "#7360F2", ic: "V", href: (d) => "viber://forward?text=" + enc(fullShare(d)) },
+  { id: "facebook", name: "Facebook", bg: "#1877F2", ic: "f", copy: "share_fb", href: (d) => "https://www.facebook.com/sharer/sharer.php?u=" + enc(d.url) },
+  { id: "instagram", name: "Instagram", bg: "linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)", ic: "◎", copy: "share_ig", native: true, href: () => "https://www.instagram.com/direct/inbox/" },
+  { id: "telegram", name: "Telegram", bg: "#229ED9", ic: "➤", href: (d) => "https://t.me/share/url?url=" + enc(d.url) + "&text=" + enc(d.text) },
+  { id: "sms", label: "share_sms", bg: "#34C759", ic: "💬", href: (d) => "sms:?&body=" + enc(fullShare(d)) },
+  { id: "mail", label: "share_mail", bg: "#6B7280", ic: "✉", href: (d) => "mailto:?subject=" + enc(d.title) + "&body=" + enc(fullShare(d)) },
+  { id: "copy", label: "share_copy", bg: "#2C3E35", ic: "⧉" },
+].concat(canNativeShare ? [{ id: "more", label: "share_more", bg: "#8BC34A", ic: "⋯" }] : []);
+
+let shareCur = null, shareBtnEl = null, toastTimer = null;
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg; el.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+}
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = txt; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e2) {}
+    ta.remove(); return ok;
+  }
+}
+function closeShareMenu() {
+  $("share-menu").classList.add("hidden");
+  if (shareBtnEl) shareBtnEl.setAttribute("aria-expanded", "false");
+  shareBtnEl = null; shareCur = null;
+}
+function openShareMenu(btn) {
+  shareCur = JSON.parse(btn.dataset.share); shareBtnEl = btn;
+  $("share-items").innerHTML = SHARE_APPS.map((a) => {
+    const name = a.label ? t(a.label) : a.name;
+    const icon = '<span class="shrink-0 w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center" style="background:' + a.bg + '">' + a.ic + "</span>";
+    const cls = "share-opt w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-paper transition-colors";
+    // обичен линк кога може (апликацијата се отвора директно); копирање/системско споделување преку копче
+    return a.href && !a.copy
+      ? '<a role="menuitem" class="' + cls + '" data-app="' + a.id + '" href="' + esc(a.href(shareCur)) + '"' + (/^https:/.test(a.href(shareCur)) ? ' target="_blank" rel="noopener"' : "") + ">" + icon + "<span>" + esc(name) + "</span></a>"
+      : '<button type="button" role="menuitem" class="' + cls + '" data-app="' + a.id + '">' + icon + "<span>" + esc(name) + "</span></button>";
+  }).join("");
+  const m = $("share-menu");
+  m.classList.remove("hidden");
+  const r = btn.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + "px";
+  m.style.top = (r.bottom + 6 + mh > window.innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6) + "px";
+  btn.setAttribute("aria-expanded", "true");
+}
+// копчето е во <summary>: спречи отворање/затворање на картичката
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".share-btn");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (shareBtnEl === b) closeShareMenu(); else { closeShareMenu(); openShareMenu(b); }
+}, true);
+$("share-items").addEventListener("click", async (e) => {
+  const o = e.target.closest(".share-opt");
+  if (!o || !shareCur) return;
+  const d = shareCur, app = SHARE_APPS.find((a) => a.id === o.dataset.app);
+  if (o.tagName === "A") { setTimeout(closeShareMenu, 0); return; } // линкот си го отвора прозорецот/апликацијата
+  closeShareMenu();
+  if (app.id === "more" || (app.native && canNativeShare && isTouch)) {
+    try { await navigator.share({ title: d.title, text: d.text, url: d.url }); } catch (err) {}
+    return;
+  }
+  const ok = await copyText(fullShare(d));
+  if (app.id === "copy") { toast(ok ? t("share_copied") : t("err_generic")); return; }
+  // Facebook/Instagram не примаат готов текст преку линк -> текстот е во клипбордот, само залепете
+  if (ok) toast(t(app.copy));
+  window.open(app.href(d), "_blank", "noopener");
+});
+document.addEventListener("click", (e) => { if (shareBtnEl && !e.target.closest("#share-menu, .share-btn")) closeShareMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shareBtnEl) closeShareMenu(); });
+window.addEventListener("resize", closeShareMenu);
 
 // Клик на цитат во одговорот -> отвори и означи го соодветниот извор
 document.addEventListener("click", (e) => {
@@ -756,7 +896,7 @@ document.addEventListener("click", (e) => {
   const key = citeKey(parts[0] || "", parts[1] || "");
   const scope = b.closest(".turn") || document;
   const card = [...scope.querySelectorAll(".src-card")].find((c) => c.dataset.key === key);
-  if (card) card.closest("details.srcs").open = true;
+  if (card && card.closest("details.srcs")) card.closest("details.srcs").open = true;
   if (!card) { b.title = t("cite_missing"); b.classList.add("opacity-60"); return; }
   card.open = true;
   card.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -770,6 +910,7 @@ function switchTab(name) {
   $("view-cmp").classList.toggle("hidden", name !== "cmp");
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === name));
   showError("");
+  if (name === "rag") sizeChat();
 }
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
@@ -851,13 +992,67 @@ function setWelcome(on) {
   // во разговор: полето сугерира дополнително прашање
   $("q").placeholder = t(on ? "q_ph" : "fq_ph");
   if (on) showReadyStatus(); else $("status-bar").textContent = "";
+  setChatMode(!on);
+}
+
+// ---------- Copilot-стил прозорец: свое лизгање, прашањето на врвот, старите прашања нагоре ----------
+function sizeChat() {
+  const col = $("chat-col");
+  if (!col.classList.contains("chat-mode") || $("view-rag").classList.contains("hidden")) return;
+  const top = col.getBoundingClientRect().top + window.scrollY;
+  col.style.setProperty("--chat-h", Math.max(320, window.innerHeight - top - 4) + "px");
+  const last = $("chat").lastElementChild; // простор под последното прашање да може да се качи на врвот
+  if (last && last.style.minHeight) last.style.minHeight = Math.max(0, $("chat-scroll").clientHeight - 16) + "px";
+  updateJump();
+}
+function setChatMode(on) {
+  const col = $("chat-col"), was = col.classList.contains("chat-mode");
+  col.classList.toggle("chat-mode", on);
+  if (on) { sizeChat(); if (!was) window.scrollTo({ top: 0 }); }
+  updateJump();
+}
+// прашањето (wrap) оди на врвот на прозорецот; одговорот се пишува под него
+function pinTurn(wrap, smooth) {
+  const sc = $("chat-scroll");
+  document.querySelectorAll("#chat .turn-wrap").forEach((w) => (w.style.minHeight = ""));
+  wrap.style.minHeight = Math.max(0, sc.clientHeight - 16) + "px";
+  const go = () => { sc.scrollTo({ top: wrap.offsetTop, behavior: smooth ? "smooth" : "auto" }); updateJump(); };
+  if (smooth) requestAnimationFrame(go); else go();
+}
+function updateJump() {
+  const sc = $("chat-scroll"), on = $("chat-col").classList.contains("chat-mode");
+  const last = $("chat").lastElementChild;
+  // „Најнова порака“ ако крајот на последниот одговор не е видлив
+  const below = on && last ? (last.querySelector(".turn") || last).getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom : 0;
+  $("jump-latest").classList.toggle("hidden", !(below > 40));
+}
+$("chat-scroll").addEventListener("scroll", () => { updateJump(); closeVoiceMenu(); closeShareMenu(); }, { passive: true });
+$("jump-latest").addEventListener("click", () => {
+  const last = $("chat").lastElementChild, sc = $("chat-scroll");
+  if (!last) return;
+  const bot = last.querySelector(".turn") || last;
+  sc.scrollTo({ top: sc.scrollTop + bot.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom + 16, behavior: "smooth" });
+});
+window.addEventListener("resize", sizeChat);
+
+// ---------- Втор прозорец под одговорот: членовите од законите (линк до PDF + текст на членот) ----------
+function lawsHtml(tu) {
+  if (tu.notFound || !tu.sources || !tu.sources.length) return "";
+  const note = t("sources_note");
+  return '<div class="laws msg-in bg-white rounded-2xl shadow-sm border border-black/5 p-4 sm:p-5">' +
+    '<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3">' +
+      '<h3 class="text-sm font-bold text-forest">📚 ' + esc(t("sources_h")) + "</h3>" +
+      '<span class="text-xs text-ink/50">' + esc(t("laws_hint")) + "</span></div>" +
+    '<div class="space-y-2">' + tu.sources.map((x) => sourceCard(x, tu.hq || tu.q, false, true)).join("") + "</div>" +
+    (note ? '<p class="mt-3 text-xs text-ink/50">' + esc(note) + "</p>" : "") +
+    "</div>";
 }
 
 function understoodHtml(tu) {
   if (!tu.rewrite && !tu.standalone) return "";
   const lines = (tu.rewrite || "").split("\n").map((l) => l.trim()).filter(Boolean);
   const terms = lines.length > 1 ? lines.slice(1).join(", ").split(/[,;]/).map((x) => x.trim()).filter(Boolean) : [];
-  return '<details class="mb-3 text-sm"><summary class="inline-flex items-center gap-1.5 text-xs font-semibold text-sage hover:underline">' +
+  return '<details class="understood mb-3 text-sm"><summary class="inline-flex items-center gap-1.5 text-xs font-semibold text-sage hover:underline">' +
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
       esc(t("understood")) + "</summary>" +
     '<div class="mt-2 bg-paper/60 border border-dashed border-sage rounded-xl px-4 py-3 text-ink/80">' +
@@ -867,28 +1062,22 @@ function understoodHtml(tu) {
         '<span class="text-xs bg-lime/40 text-forest rounded-full px-2.5 py-0.5">' + esc(x) + "</span>").join("") + "</div>" : "") +
     "</div></details>";
 }
-function sourcesHtml(tu) {
-  if (!tu.sources || !tu.sources.length) return "";
-  const labels = tu.sources.map((x) => esc((x.short || "") + " " + localizeLoc(x.article))).join(" · ");
-  return '<details class="srcs mt-4 border-t pt-3"><summary class="flex items-center gap-2 text-xs font-semibold text-forest">' +
-      '<span>📚 ' + esc(t("turn_sources")) + " (" + tu.sources.length + ")</span>" +
-      '<span class="truncate font-normal text-ink/50">' + labels + "</span>" +
-      '<svg class="chev shrink-0 ml-auto transition-transform" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg></summary>' +
-    '<div class="mt-3 space-y-2">' + tu.sources.map((x, i) => sourceCard(x, tu.hq || tu.q, i === 0)).join("") + "</div></details>";
-}
 function answerHtml(tu) {
   return tu.notFound
     ? '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 font-medium">' + esc(tu.a) + "</div>"
     : renderRich(tu.a);
 }
 function userMsgHtml(q) {
-  return '<div class="flex justify-end msg-in"><div class="bg-forest text-white rounded-2xl rounded-br-md px-4 py-2.5 max-w-[85%] whitespace-pre-line shadow-sm">' + esc(q) + "</div></div>";
+  return '<div class="q-sticky flex justify-end msg-in"><div class="bg-forest text-white rounded-2xl rounded-br-md px-4 py-2.5 max-w-[85%] whitespace-pre-line shadow-sm">' + esc(q) + "</div></div>";
 }
-function botShell(inner) {
+// два прозорци еден под друг: објаснување (.bot) и членови од законите (.laws)
+function botShell(inner, laws) {
   return '<div class="turn msg-in flex gap-3 items-start">' +
     '<div class="shrink-0 w-8 h-8 rounded-full bg-lime flex items-center justify-center mt-1" aria-hidden="true">' +
       '<svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M18 7v22M9 12h18M9 12l-3.5 8a4.5 4.5 0 0 0 7 0L9 12zM27 12l-3.5 8a4.5 4.5 0 0 0 7 0L27 12zM13 29h10" stroke="#2C3E35" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
-    '<div class="bot flex-1 min-w-0 bg-white rounded-2xl rounded-tl-md shadow-sm border border-black/5 p-5">' + inner + "</div></div>";
+    '<div class="flex-1 min-w-0 space-y-3">' +
+      '<div class="bot bg-white rounded-2xl rounded-tl-md shadow-sm border border-black/5 p-5">' + inner + "</div>" + (laws || "") +
+    "</div></div>";
 }
 function botActions(idx, tu) {
   return '<div class="mt-4 flex items-center gap-3 text-xs text-ink/50">' +
@@ -902,7 +1091,8 @@ function botActions(idx, tu) {
 }
 function turnHtml(tu, idx) {
   return '<div class="turn-wrap space-y-4" data-i="' + idx + '">' + userMsgHtml(tu.q) +
-    botShell(understoodHtml(tu) + '<div class="answer leading-relaxed space-y-3">' + answerHtml(tu) + "</div>" + botActions(idx, tu) + sourcesHtml(tu)) + "</div>";
+    botShell(understoodHtml(tu) + '<div class="answer leading-relaxed space-y-3">' + answerHtml(tu) + "</div>" + botActions(idx, tu),
+      lawsHtml(tu)) + "</div>";
 }
 
 function renderChat() {
@@ -926,9 +1116,9 @@ function openChat(id) {
   activeId = id;
   renderChat();
   showError(""); showReadyStatus();
-  // скокни на последното прашање
+  // последното прашање на врвот; претходните се над него (лизгај нагоре)
   const last = $("chat").lastElementChild;
-  if (last) last.scrollIntoView({ block: "start" });
+  if (last) pinTurn(last, false);
 }
 $("new-chat").addEventListener("click", newChat);
 $("new-chat-m").addEventListener("click", newChat);
@@ -959,19 +1149,18 @@ async function runSearch(q, opts = {}) {
   // прашањето веднаш се појавува на врвот на екранот, одговорот се пишува под него
   if (!chat) $("chat").innerHTML = "";
   setWelcome(false);
-  document.querySelectorAll("#chat .turn-wrap").forEach((w) => (w.style.minHeight = ""));
   $("chat").insertAdjacentHTML("beforeend",
     '<div class="turn-wrap space-y-4" data-i="' + idx + '">' + userMsgHtml(q) +
     botShell('<div class="understood-slot"></div><div class="answer leading-relaxed space-y-3"><div class="flex items-center gap-3 text-ink/60"><span class="dots"><span></span><span></span><span></span></span><span class="text-sm">' +
       esc(t("searching")) + "</span></div></div>") + "</div>");
   const wrap = $("chat").lastElementChild;
-  wrap.style.minHeight = "calc(100vh - 12rem)"; // простор под прашањето -> може да се лизне до врвот
-  requestAnimationFrame(() => wrap.scrollIntoView({ behavior: "smooth", block: "start" }));
+  pinTurn(wrap, true); // новото прашање на врвот на прозорецот, одговорот под него
   $("q").value = "";
   busy = true; sendUI(true);
   lastAnswer = "";
 
   const bot = wrap.querySelector(".bot"), ans = wrap.querySelector(".answer");
+  const dropLaws = () => { const l = wrap.querySelector(".laws"); if (l) l.remove(); };
   const tu = { q, a: "", sources: [], rewrite: "", standalone: "", hq: q, notFound: false, ms: 0, cached: false };
   const t0 = performance.now();
   try {
@@ -1002,10 +1191,14 @@ async function runSearch(q, opts = {}) {
           // прашање на албански/англиски -> означувај ги македонските правни поими од преформулацијата
           tu.hq = LANG === "mk" ? (tu.standalone || q) : (tu.rewrite || q);
           wrap.querySelector(".understood-slot").outerHTML = understoodHtml(tu);
+          // членовите се познати пред одговорот -> вториот прозорец се појавува веднаш под објаснувањето
+          bot.insertAdjacentHTML("afterend", lawsHtml(tu));
+          updateJump();
           ans.innerHTML = '<div class="flex items-center gap-3 text-ink/60"><span class="dots"><span></span><span></span><span></span></span><span class="text-sm">' + esc(t("writing")) + "</span></div>";
         } else if (ev.type === "delta") {
           tu.a += ev.text;
           ans.innerHTML = renderRich(tu.a) + '<span class="inline-block w-2 h-4 bg-sage animate-pulse align-middle"></span>';
+          updateJump(); // без насилно лизгање надолу; само копче „Најнова порака“
         } else if (ev.type === "done") {
           done = ev;
         }
@@ -1015,6 +1208,7 @@ async function runSearch(q, opts = {}) {
     tu.a = tu.a.trim(); tu.notFound = !!done.not_found; tu.cached = !!done.cached;
     tu.ms = Math.round(performance.now() - t0);
     ans.innerHTML = answerHtml(tu);
+    if (tu.notFound || done.error) dropLaws(); // „не е пронајдено“ / грешка секогаш се прикажува
     if (done.error) {
       ans.innerHTML = '<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">' + esc(tu.a) + "</div>";
     } else {
@@ -1026,15 +1220,17 @@ async function runSearch(q, opts = {}) {
       chat = activeChat();
       chat.turns.push(tu); chat.updated = Date.now();
       saveChats(); renderSidebar();
-      bot.insertAdjacentHTML("beforeend", botActions(chat.turns.length - 1, tu) + sourcesHtml(tu));
+      bot.insertAdjacentHTML("beforeend", botActions(chat.turns.length - 1, tu));
       lastAnswer = tu.a;
       prefetchSpeech();
     }
     $("status-bar").textContent = "";
   } catch (e) {
+    dropLaws();
     ans.innerHTML = '<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">' + esc(e.message) + "</div>";
   } finally {
     busy = false; sendUI(false);
+    updateJump();
     $("q").focus({ preventScroll: true });
   }
 }
@@ -1157,7 +1353,8 @@ async function startRec() {
 }
 // ---- автоматско запирање: детекција на тишина (Web Audio, гласност RMS) ----
 let vadCtx = null, vadTimer = null, recNoSpeech = false;
-const VAD = { silenceMs: 1500, noSpeechMs: 8000, calibrateMs: 400, minSpeechMs: 300 };
+// silenceMs: колку тишина по говорот пред автоматско запирање (3 s: бавен говор / пауза среде реченица)
+const VAD = { silenceMs: 3000, noSpeechMs: 8000, calibrateMs: 400, minSpeechMs: 300 };
 function watchSilence(stream, onDone) { // onDone(noSpeech)
   onDone = onDone || ((noSpeech) => { if (noSpeech) recNoSpeech = true; stopRec(); });
   try {
@@ -1239,7 +1436,7 @@ async function startBrowserSR() {
   const r = new BrowserSR();
   r.lang = "sq-AL";
   r.interimResults = true;
-  r.continuous = false;
+  r.continuous = true; // да не запре само на кратка пауза; запирањето го прави детекцијата на тишина (3 s)
   r.maxAlternatives = 1;
   r.onresult = (e) => {
     finalText = ""; interimText = "";
